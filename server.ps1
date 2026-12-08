@@ -32,7 +32,7 @@ param([string]$Root = $PSScriptRoot)
 if ($env:PSModulePath -match '\\PowerShell\\7|\\Documents\\PowerShell\\') { $env:PSModulePath = (($env:PSModulePath -split ';') | Where-Object { $_ -and $_ -notmatch '\\PowerShell\\7|\\Documents\\PowerShell\\' }) -join ';' }
 
 $ErrorActionPreference = 'Stop'
-$Version = '0.2.0'
+$Version = '0.2.1'
 . (Join-Path $Root 'lib\paths.ps1')
 $Data       = Initialize-LauncherData $Root
 $cfgPath    = Join-Path $Data 'config.json'
@@ -75,7 +75,7 @@ Write-Log "AppLauncher $Version listening on http://localhost:$port/ (pid $PID),
 
 $mime = @{ '.html' = 'text/html; charset=utf-8'; '.js' = 'text/javascript; charset=utf-8'; '.css' = 'text/css; charset=utf-8'
            '.json' = 'application/json; charset=utf-8'; '.png' = 'image/png'; '.jpg' = 'image/jpeg'; '.webp' = 'image/webp'
-           '.svg' = 'image/svg+xml'; '.ico' = 'image/x-icon'; '.gif' = 'image/gif' }
+           '.svg' = 'image/svg+xml'; '.ico' = 'image/x-icon'; '.gif' = 'image/gif'; '.webmanifest' = 'application/manifest+json; charset=utf-8' }
 $allowedHosts   = @("127.0.0.1:$port", "localhost:$port")
 $allowedOrigins = @("http://127.0.0.1:$port", "http://localhost:$port")
 $sizes          = @('1x1', '2x1', '1x2', '2x2', '3x2', '4x2')

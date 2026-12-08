@@ -926,3 +926,54 @@ window.addEventListener('blur', hideTip);
 // no browser autofill lists on any field
 const noAutofill = root => $$('input, textarea', root).forEach(i => { if (!i.hasAttribute('autocomplete')) i.setAttribute('autocomplete', 'off'); });
 noAutofill(document);
+
+// ================================================================ window frame
+// The title bar takes the colour at the top of the page (the billboard when it shows), so the
+// frame reads as part of AppLauncher. Installed as an app, the page draws its own title bar.
+const themeMeta = $('#themeColor');
+function toHex(r, g, b) { return '#' + [r, g, b].map(x => Math.round(x).toString(16).padStart(2, '0')).join(''); }
+function paintThemeColor() {
+  const page = getComputedStyle(document.body).backgroundColor.match(/\d+/g).map(Number);
+  const front = $('.bb.on');
+  const url = document.body.classList.contains('has-bb') && front && front.style.backgroundImage.match(/url\("?(.+?)"?\)/)?.[1];
+  if (!url) { themeMeta.content = toHex(...page); return; }
+  const im = new Image();
+  im.onload = () => {
+    try {
+      const c = document.createElement('canvas'); c.width = 24; c.height = 4;
+      const x = c.getContext('2d', { willReadFrequently: true });
+      x.drawImage(im, 0, 0, im.naturalWidth, Math.max(1, im.naturalHeight * 0.06), 0, 0, 24, 4);
+      const d = x.getImageData(0, 0, 24, 4).data;
+      let r = 0, g = 0, b = 0;
+      for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+      const n = d.length / 4, k = state.look.bbOpacity / 100;
+      // the billboard sits on the page at its chosen strength, under a light scrim
+      themeMeta.content = toHex(...[r / n, g / n, b / n].map((v, i) => (v * k + page[i] * (1 - k)) * 0.85));
+    } catch { themeMeta.content = toHex(...page); }
+  };
+  im.src = url;
+}
+new MutationObserver(paintThemeColor).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+for (const el of $$('.billboard .bb')) new MutationObserver(paintThemeColor).observe(el, { attributes: true, attributeFilter: ['class'] });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => setTimeout(paintThemeColor, 50));
+new MutationObserver(() => setTimeout(paintThemeColor, 50)).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+setTimeout(paintThemeColor, 0);
+
+// install as an app, for the frameless window
+let installEvt = null;
+const installed = () => matchMedia('(display-mode: window-controls-overlay), (display-mode: standalone)').matches;
+function paintInstall() {
+  const btn = $('#installBtn'), note = $('#installNote');
+  if (installed()) { btn.classList.add('hidden'); note.textContent = 'Installed. Drag the window by its top edge.'; return; }
+  btn.classList.remove('hidden');
+}
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; paintInstall(); });
+addEventListener('appinstalled', () => { toast('Installed. AppLauncher now opens frameless.', null, null, 5000); paintInstall(); });
+$('#installBtn').onclick = async () => {
+  if (!installEvt) { toast('Chrome has not offered the install yet. Reload AppLauncher and try again.', null, null, 5000); return; }
+  installEvt.prompt();
+  const { outcome } = await installEvt.userChoice;
+  installEvt = null;
+  if (outcome !== 'accepted') toast('Not installed.');
+};
+paintInstall();

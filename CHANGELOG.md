@@ -8,6 +8,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.2.1] - 2026-12-08
+
+### ✨ Added
+
+- 🪟 **Frameless window.** Settings, General, Install turns AppLauncher into an installed app with no Windows title bar: the page draws its own, you drag the window by its top edge, and the minimise, maximise and close buttons take the page's colours.
+- 🎨 **Title bar in brand.** In a normal window the title bar takes the colour at the top of the page, the billboard when it shows, in light and dark mode.
+
+### 🐛 Fixed
+
+- 1️⃣ **One logo.** The page's own logo only shows when the page draws the title bar, so the window never shows two.
+- 🖱️ **Scrollbar** is thin and follows the theme instead of the default grey one.
+
 ## [0.2.0] - 2026-12-08
 
 ### ✨ Added

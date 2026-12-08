@@ -21,8 +21,23 @@ if (-not (Test-Up)) {
   for ($i = 0; $i -lt 60 -and -not (Test-Up); $i++) { Start-Sleep -Milliseconds 250 }
 }
 
+# Installed as an app from Settings (frameless window)? Then Chrome made its own shortcut, and that
+# window has Chrome's own taskbar identity, so open it through that shortcut and leave it alone.
+$pwa = $null
+$pwaLnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'Chrome Apps\AppLauncher.lnk'
+if (Test-Path -LiteralPath $pwaLnk) {
+  $sc = (New-Object -ComObject WScript.Shell).CreateShortcut($pwaLnk)
+  if ($sc.Arguments -match '--app-id=' -and (Test-Path -LiteralPath $sc.TargetPath)) { $pwa = $sc }
+}
+
 $open = @(Get-LauncherWindows)
-if ($open.Count) { Set-LauncherIdentity $Root; [AppLauncherWindows]::BringToFront($open[0]); exit 0 }
+if ($open.Count) { if (-not $pwa) { Set-LauncherIdentity $Root }; [AppLauncherWindows]::BringToFront($open[0]); exit 0 }
+
+if ($pwa) {
+  Start-Process -FilePath $pwa.TargetPath -ArgumentList $pwa.Arguments
+  for ($i = 0; $i -lt 40 -and -not (Get-LauncherWindows).Count; $i++) { Start-Sleep -Milliseconds 250 }
+  exit 0
+}
 
 $browser = $null
 foreach ($exe in 'chrome.exe', 'msedge.exe') {

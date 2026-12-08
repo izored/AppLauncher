@@ -292,3 +292,16 @@ dialog.ask { width: min(420px, 92vw); }
 img { -webkit-user-drag: none; user-select: none; }
 
 .menu .mi.off { color: var(--faint); pointer-events: none; }
+
+/* ---------- window frame ---------- */
+/* one logo only: in a normal window Windows' title bar already shows it, so the page mark
+   appears only when the app is installed and draws its own title bar */
+.mark { display: none; }
+html { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 22%, transparent) transparent; }
+@media (display-mode: window-controls-overlay) {
+  .mark { display: flex; }
+  /* the top strip drags the window, like a real title bar */
+  .drag-strip { position: fixed; z-index: 2500; left: env(titlebar-area-x, 0); top: 0; width: env(titlebar-area-width, 100%); height: env(titlebar-area-height, 32px); app-region: drag; -webkit-app-region: drag; }
+  .bar { app-region: drag; -webkit-app-region: drag; padding-top: calc(env(titlebar-area-height, 32px) - 14px); }   /* our buttons sit below the window buttons */
+  .bar button, .bar label, .bar input, .bar a { app-region: no-drag; -webkit-app-region: no-drag; }
+}

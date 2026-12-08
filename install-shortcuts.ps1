@@ -52,7 +52,7 @@ function New-Ico([string]$Path) {
 $icoPath = Join-Path $Root 'www\brand\icon.ico'
 New-Ico $icoPath; Write-Host "Drew the icon: $icoPath"
 # a large PNG for the page itself, so Chrome has a sharp icon too
-[IO.File]::WriteAllBytes((Join-Path $Root 'www\brand\icon-256.png'), (New-Png 256))
+foreach ($sz in 192, 256, 512) { [IO.File]::WriteAllBytes((Join-Path $Root "www\brand\icon-$sz.png"), (New-Png $sz)) }
 
 . (Join-Path $Root 'lib\shortcuts.ps1')
 $desc = 'Open AppLauncher: your apps, sites and repos in one place'

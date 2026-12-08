@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f0f0f0" id="themeColor">
+  <link rel="manifest" href="manifest.webmanifest">
   <title>AppLauncher</title>
   <link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="brand/icon-256.png" sizes="256x256" type="image/png">
@@ -11,6 +13,7 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div class="drag-strip" aria-hidden="true"></div>
   <div class="billboard hidden" id="billboard" aria-hidden="true"><div class="bb" id="bbA"></div><div class="bb" id="bbB"></div><div class="scrim"></div></div>
 
   <div class="wrap" id="app">
@@ -87,6 +90,7 @@
 
       <section class="set" data-set="general">
         <div class="set-row"><div class="set-label"><p>Open at logon</p><span>Start AppLauncher with Windows</span></div><label class="switch"><input type="checkbox" id="startupToggle"><span></span></label></div>
+        <div class="set-row" id="installRow"><div class="set-label"><p>Frameless window</p><span id="installNote">Install AppLauncher as an app: no Windows title bar, one logo, the window buttons blend into the page</span></div><button class="btn" id="installBtn">Install</button></div>
         <div class="set-row"><div class="set-label"><p>Your data</p><span>Tiles, layout, icons, backups</span></div><button class="btn" id="openData">Open folder</button></div>
         <div class="set-row"><div class="set-label"><p>GitHub</p><span>Fetch the repo list again</span></div><button class="btn" id="ghRefresh">Refresh</button></div>
         <div class="set-row"><div class="set-label"><p>Thumbnails</p><span>Screenshot every tile's page again (a few minutes)</span></div><button class="btn" id="recapture">Recapture all</button></div>
