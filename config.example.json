@@ -1,0 +1,27 @@
+{
+  "port": 8791,
+  "openAtLogon": true,
+  "window": { "width": 1240, "height": 860 },
+  "greetings": [
+    "What are we breaking today?",
+    "Everything you built, one click away.",
+    "Pick a tile. Make something.",
+    "Back again. Good.",
+    "Your apps missed you.",
+    "Your localhost, tidied up.",
+    "Ship something small today.",
+    "Where were we?",
+    "One launcher to open them all.",
+    "Coffee first, then pick a tile.",
+    "All your side projects, in one place.",
+    "Let the machine do the work.",
+    "Build it, break it, open it again.",
+    "Good day to commit something.",
+    "Nothing is on fire. Probably.",
+    "Fewer tabs. More apps.",
+    "Small tools, big days.",
+    "Made by you, for you.",
+    "Open something. Finish something.",
+    "Welcome back to the workshop."
+  ]
+}

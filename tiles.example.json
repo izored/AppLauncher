@@ -1,0 +1,41 @@
+{
+  "sections": [
+    { "id": "apps", "name": "Apps", "kind": "tiles" },
+    { "id": "sites", "name": "Sites", "kind": "tiles" },
+    { "id": "github", "name": "GitHub", "kind": "github", "user": "" }
+  ],
+  "tiles": [
+    {
+      "id": "my-app",
+      "section": "apps",
+      "name": "My app",
+      "desc": "A dev server on this PC. Edit this tile to point it at yours.",
+      "size": "2x2",
+      "url": "http://localhost:3000"
+    },
+    {
+      "id": "vite",
+      "section": "apps",
+      "name": "Vite dev server",
+      "desc": "The default Vite port.",
+      "size": "2x1",
+      "url": "http://localhost:5173"
+    },
+    {
+      "id": "github-home",
+      "section": "sites",
+      "name": "GitHub",
+      "desc": "Where the code lives.",
+      "size": "2x1",
+      "url": "https://github.com"
+    },
+    {
+      "id": "mdn",
+      "section": "sites",
+      "name": "MDN",
+      "desc": "Web docs.",
+      "size": "1x1",
+      "url": "https://developer.mozilla.org"
+    }
+  ]
+}

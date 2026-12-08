@@ -1,0 +1,21 @@
+# Your data: personal, never commit (it normally lives outside this folder, see lib/paths.ps1)
+config.json
+tiles.json
+layout.json
+github.json
+icons/
+backups/
+logs/
+*.tmp
+*.bak
+
+# Points this clone at your private data folder (names a path on your disk)
+data-path.txt
+# Marks a portable copy whose data stays next to the scripts
+portable.txt
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

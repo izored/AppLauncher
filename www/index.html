@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AppLauncher</title>
+  <link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="brand/brand.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="wrap" id="app">
+    <header class="bar">
+      <div class="mark"><img src="brand/favicon.svg" alt="">AppLauncher</div>
+      <div class="grow"></div>
+      <label class="search"><input id="q" type="search" placeholder="Search" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
+      <button class="btn" id="editBtn" title="Arrange, resize and edit tiles (E)">Edit</button>
+    </header>
+
+    <h1 class="greeting" id="greeting">&nbsp;</h1>
+
+    <nav class="chips" id="chips"></nav>
+    <main id="sections"></main>
+    <div class="hidden" id="addSectionWrap"><button class="btn" id="addSection">+ New section</button> <button class="btn" id="addGithub">+ GitHub section</button></div>
+  </div>
+
+  <dialog id="tileDlg">
+    <form class="dlg" method="dialog" id="tileForm">
+      <h3 id="tileDlgTitle">Tile</h3>
+      <div class="form">
+        <label>Name<input name="name" required maxlength="80"></label>
+        <label>Section<select name="section"></select></label>
+        <label class="wide">Description<input name="desc" maxlength="200" placeholder="One line about what it does"></label>
+        <label>Link<input name="url" placeholder="http://localhost:3000"></label>
+        <label>Public link<input name="publicUrl" placeholder="https://app.example.com"></label>
+        <label class="wide">Script or program
+          <span class="row"><input name="script" placeholder="Full path to a .bat, .cmd, .ps1, .vbs, .lnk or .exe"><button type="button" class="btn" data-pick="file" data-for="script">Browse</button></span>
+        </label>
+        <label>Arguments<input name="args" placeholder="optional"></label>
+        <label>Docker container<input name="container" placeholder="container name, optional"></label>
+        <label class="wide">Folder
+          <span class="row"><input name="folder" placeholder="Project folder, optional"><button type="button" class="btn" data-pick="folder" data-for="folder">Browse</button></span>
+        </label>
+        <label>GitHub repo<input name="repo" placeholder="owner/name"></label>
+        <label>Size<select name="size"><option value="1x1">1 x 1</option><option value="2x1">2 x 1</option><option value="2x2">2 x 2</option></select></label>
+        <div class="images">
+          <div class="drop icon-drop" id="iconDrop" data-kind="icon"><span>Icon: drop an image</span><span class="row"><button type="button" data-img="choose">Choose</button><button type="button" data-img="fetch">From site</button><button type="button" data-img="reset">Remove</button></span></div>
+          <div class="drop" id="thumbDrop" data-kind="thumb"><span>Thumbnail, shown on hover: drop an image</span><span class="row"><button type="button" data-img="choose">Choose</button><button type="button" data-img="fetch">Capture site</button><button type="button" data-img="reset">Remove</button></span></div>
+        </div>
+      </div>
+      <div class="err" id="tileErr"></div>
+      <div class="actions">
+        <button type="button" class="btn danger" id="tileDelete">Delete</button>
+        <div class="grow"></div>
+        <button type="button" class="btn" id="tileCancel">Cancel</button>
+        <button type="submit" class="btn dark" id="tileSave">Save</button>
+      </div>
+    </form>
+  </dialog>
+  <input type="file" id="filePick" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,image/x-icon,.ico" class="hidden">
+
+  <script src="app.js"></script>
+</body>
+</html>
