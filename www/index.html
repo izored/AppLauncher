@@ -1,20 +1,30 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="system">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>AppLauncher</title>
   <link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="brand/brand.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div class="billboard hidden" id="billboard" aria-hidden="true"><div class="bb" id="bbA"></div><div class="bb" id="bbB"></div><div class="scrim"></div></div>
+
   <div class="wrap" id="app">
     <header class="bar">
       <div class="mark"><img src="brand/favicon.svg" alt="">AppLauncher</div>
       <div class="grow"></div>
-      <label class="search"><input id="q" type="search" placeholder="Search" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
+      <label class="search" id="searchBox" title="Search (/ or Ctrl+K)">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="q" type="search" placeholder="Search apps, sites, repos" autocomplete="off" spellcheck="false" aria-label="Search">
+        <kbd>/</kbd>
+      </label>
       <button class="btn" id="editBtn" title="Arrange, resize and edit tiles (E)">Edit</button>
+      <button class="btn icon-only" id="setBtn" title="Settings (,)" aria-label="Settings">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+      </button>
     </header>
 
     <h1 class="greeting" id="greeting">&nbsp;</h1>
@@ -23,6 +33,68 @@
     <main id="sections"></main>
     <div class="hidden" id="addSectionWrap"><button class="btn" id="addSection">+ New section</button> <button class="btn" id="addGithub">+ GitHub section</button></div>
   </div>
+
+  <!-- settings drawer -->
+  <div class="scrim-all" id="setScrim"></div>
+  <aside class="settings" id="settings" aria-label="Settings" aria-hidden="true">
+    <div class="set-head"><b>Settings</b><span class="live">live</span><span class="grow"></span>
+      <button class="btn icon-only" id="setClose" aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <nav class="set-tabs" id="setTabs">
+      <button data-tab="look" class="on">Look</button><button data-tab="billboard">Billboard</button><button data-tab="greetings">Greetings</button><button data-tab="general">General</button><button data-tab="credits">Credits</button>
+    </nav>
+    <div class="set-body">
+      <section class="set on" data-set="look">
+        <div class="set-row"><div class="set-label"><p>Theme</p><span>Follows Windows, or pick one</span></div>
+          <div class="seg" data-key="theme"><button data-v="system">System</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div></div>
+        <div class="set-row"><div class="set-label"><p>Tile size</p><span>How big one grid cell is</span></div>
+          <div class="seg" data-key="density"><button data-v="compact">Compact</button><button data-v="cozy">Cozy</button><button data-v="roomy">Roomy</button></div></div>
+        <div class="set-row"><div class="set-label"><p>Layout</p><span>Boxed width or edge to edge</span></div>
+          <div class="seg" data-key="layout"><button data-v="boxed">Boxed</button><button data-v="full">Full width</button></div></div>
+        <div class="set-row"><div class="set-label"><p>Corners</p><span>Tile corner radius</span></div>
+          <div class="slider"><input type="range" min="0" max="24" data-key="radius"><output></output></div></div>
+        <div class="set-row"><div class="set-label"><p>Gap</p><span>Space between tiles</span></div>
+          <div class="slider"><input type="range" min="4" max="28" data-key="gap"><output></output></div></div>
+        <div class="set-row"><div class="set-label"><p>Hover</p><span>What the thumbnail does</span></div>
+          <div class="seg" data-key="hover"><button data-v="zoom">Fade + zoom</button><button data-v="fade">Fade</button><button data-v="off">Off</button></div></div>
+        <div class="set-row"><div class="set-label"><p>Title on hover</p><span>Frosted glass panel or plain</span></div>
+          <div class="seg" data-key="glass"><button data-v="frosted">Frosted</button><button data-v="plain">Plain</button></div></div>
+        <div class="set-row"><div class="set-label"><p>Descriptions</p><span>One line under each title</span></div><label class="switch"><input type="checkbox" data-key="showDesc"><span></span></label></div>
+        <div class="set-row"><div class="set-label"><p>Status dots</p><span>Green when an app answers</span></div><label class="switch"><input type="checkbox" data-key="showDots"><span></span></label></div>
+        <div class="set-row"><div class="set-label"><p>Section chips</p><span>The filter row under the greeting</span></div><label class="switch"><input type="checkbox" data-key="showChips"><span></span></label></div>
+        <div class="set-row"><div class="set-label"><p>Greeting</p><span>The big heading</span></div><label class="switch"><input type="checkbox" data-key="showGreeting"><span></span></label></div>
+      </section>
+
+      <section class="set" data-set="billboard">
+        <div class="set-row stack"><div class="set-label"><p>Billboard</p><span>A big image behind the page that fades into it</span></div>
+          <div class="seg" data-key="billboard"><button data-v="random">Random</button><button data-v="hover">Follows hover</button><button data-v="custom">My image</button><button data-v="off">Off</button></div></div>
+        <div class="set-row"><div class="set-label"><p>My image</p><span>Used when "My image" is on</span></div>
+          <span class="row"><button class="btn" id="bbUpload">Choose…</button><button class="btn" id="bbReset">Remove</button></span></div>
+        <div class="set-row"><div class="set-label"><p>Height</p><span>How far down it reaches</span></div>
+          <div class="slider"><input type="range" min="30" max="90" data-key="bbHeight"><output></output></div></div>
+        <div class="set-row"><div class="set-label"><p>Strength</p><span>How visible the image is</span></div>
+          <div class="slider"><input type="range" min="10" max="100" data-key="bbOpacity"><output></output></div></div>
+        <div class="set-row"><div class="set-label"><p>Blur</p><span>Soften it behind the tiles</span></div>
+          <div class="slider"><input type="range" min="0" max="40" data-key="bbBlur"><output></output></div></div>
+        <p class="hint">Random picks a thumbnail from your tiles each time AppLauncher opens. Follows hover switches to the tile under your mouse.</p>
+      </section>
+
+      <section class="set" data-set="greetings">
+        <div class="set-row stack"><div class="set-label"><p>Greetings</p><span id="greetCount">One per line, picked at random</span></div>
+          <textarea id="greetText" spellcheck="true"></textarea>
+          <span class="row"><button class="btn dark" id="greetSave">Save greetings</button><button class="btn" id="greetTry">Show another</button></span></div>
+      </section>
+
+      <section class="set" data-set="general">
+        <div class="set-row"><div class="set-label"><p>Open at logon</p><span>Start AppLauncher with Windows</span></div><label class="switch"><input type="checkbox" id="startupToggle"><span></span></label></div>
+        <div class="set-row"><div class="set-label"><p>Your data</p><span>Tiles, layout, icons, backups</span></div><button class="btn" id="openData">Open folder</button></div>
+        <div class="set-row"><div class="set-label"><p>GitHub</p><span>Fetch the repo list again</span></div><button class="btn" id="ghRefresh">Refresh</button></div>
+        <div class="set-row"><div class="set-label"><p>Thumbnails</p><span>Screenshot every tile's page again (a few minutes)</span></div><button class="btn" id="recapture">Recapture all</button></div>
+        <div class="set-row"><div class="set-label"><p>Shortcuts</p><span>/ search · E edit · , settings · Esc close</span></div></div>
+      </section>
+
+      <section class="set" data-set="credits" id="credits"></section>
+    </div>
+  </aside>
 
   <dialog id="tileDlg">
     <form class="dlg" method="dialog" id="tileForm">
@@ -42,15 +114,16 @@
           <span class="row"><input name="folder" placeholder="Project folder, optional"><button type="button" class="btn" data-pick="folder" data-for="folder">Browse</button></span>
         </label>
         <label>GitHub repo<input name="repo" placeholder="owner/name"></label>
-        <label>Size<select name="size"><option value="1x1">1 x 1</option><option value="2x1">2 x 1</option><option value="2x2">2 x 2</option></select></label>
+        <label>Size<select name="size"><option value="1x1">Small · 1 x 1</option><option value="2x1">Wide · 2 x 1</option><option value="1x2">Tall · 1 x 2</option><option value="2x2">Medium · 2 x 2</option><option value="3x2">Large · 3 x 2</option><option value="4x2">Banner · 4 x 2</option></select></label>
         <div class="images">
-          <div class="drop icon-drop" id="iconDrop" data-kind="icon"><span>Icon: drop an image</span><span class="row"><button type="button" data-img="choose">Choose</button><button type="button" data-img="fetch">From site</button><button type="button" data-img="reset">Remove</button></span></div>
-          <div class="drop" id="thumbDrop" data-kind="thumb"><span>Thumbnail, shown on hover: drop an image</span><span class="row"><button type="button" data-img="choose">Choose</button><button type="button" data-img="fetch">Capture site</button><button type="button" data-img="reset">Remove</button></span></div>
+          <div class="drop icon-drop" data-kind="icon"><span>Icon</span><span class="row"><button type="button" data-img="choose">Choose</button><button type="button" data-img="fetch">From site</button><button type="button" data-img="reset">Remove</button></span></div>
+          <div class="drop" data-kind="rest"><span>Image at rest</span><span class="row"><button type="button" data-img="choose">Choose</button><button type="button" data-img="reset">Remove</button></span></div>
+          <div class="drop" data-kind="thumb"><span>Hover background</span><span class="row"><button type="button" data-img="choose">Choose</button><button type="button" data-img="fetch">Capture</button><button type="button" data-img="reset">Remove</button></span></div>
         </div>
       </div>
       <div class="err" id="tileErr"></div>
       <div class="actions">
-        <button type="button" class="btn danger" id="tileDelete">Delete</button>
+        <button type="button" class="btn danger" id="tileDelete">Remove tile</button>
         <div class="grow"></div>
         <button type="button" class="btn" id="tileCancel">Cancel</button>
         <button type="submit" class="btn dark" id="tileSave">Save</button>

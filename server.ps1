@@ -11,14 +11,18 @@
   POST /api/launch             { id, action?: main|url|public|folder|code|repo|script, up? }
                                runs only what tiles.json says for that id, never a path sent by the page
   POST /api/docker/start       { id }   docker start <the tile's container>. Nothing else: no compose, no recreate
-  POST /api/layout             { sections: [ids], order: { section: [tile ids] }, sizes: { tile: 1x1|2x1|2x2 } }
+  POST /api/layout             { sections: [ids], order: { section: [tile ids] }, sizes: { tile: 1x1|2x1|1x2|2x2|3x2|4x2 },
+                                 styles: { tile: { color: #rrggbb } } }
   POST /api/tile/save          { tile }  create or update one tile
   POST /api/tile/delete        { id }
   POST /api/section/save       { id?, name, kind?, user? }
   POST /api/section/delete     { id }    only an empty section
-  POST /api/icon?id=<tile>     raw image bytes (PNG, JPEG, WebP, ICO or SVG, 5 MB at most)
+  POST /api/icon?id=<tile>&kind=icon|thumb|rest   raw image bytes (PNG, JPEG, WebP, GIF, ICO or SVG, 5 MB at most)
+                               icon: the chip, thumb: the hover background, rest: the image at rest. id _billboard: the banner
   POST /api/icon/reset         { id }
   POST /api/icon/fetch         { id?, force? }  look up site icons in the background (fetch-icons.ps1)
+  POST /api/settings           { appearance?, greetings?, openAtLogon? }   the look, the greetings, start at logon
+  POST /api/open-data          open the data folder in Explorer
   POST /api/pick               { kind: file|folder }  native Windows picker
   Every POST needs "X-AppLauncher: 1" and a same-origin Origin, so other websites cannot trigger them.
 #>
@@ -28,7 +32,7 @@ param([string]$Root = $PSScriptRoot)
 if ($env:PSModulePath -match '\\PowerShell\\7|\\Documents\\PowerShell\\') { $env:PSModulePath = (($env:PSModulePath -split ';') | Where-Object { $_ -and $_ -notmatch '\\PowerShell\\7|\\Documents\\PowerShell\\' }) -join ';' }
 
 $ErrorActionPreference = 'Stop'
-$Version = '0.1.0'
+$Version = '0.2.0'
 . (Join-Path $Root 'lib\paths.ps1')
 $Data       = Initialize-LauncherData $Root
 $cfgPath    = Join-Path $Data 'config.json'
@@ -74,7 +78,8 @@ $mime = @{ '.html' = 'text/html; charset=utf-8'; '.js' = 'text/javascript; chars
            '.svg' = 'image/svg+xml'; '.ico' = 'image/x-icon'; '.gif' = 'image/gif' }
 $allowedHosts   = @("127.0.0.1:$port", "localhost:$port")
 $allowedOrigins = @("http://127.0.0.1:$port", "http://localhost:$port")
-$sizes          = @('1x1', '2x1', '2x2')
+$sizes          = @('1x1', '2x1', '1x2', '2x2', '3x2', '4x2')
+$imageKinds     = @{ icon = ''; thumb = '.thumb'; rest = '.rest' }   # icon chip, hover background, resting image
 $idPattern      = '^[A-Za-z0-9_-]{1,64}$'
 $iconExts       = @('.png', '.jpg', '.webp', '.ico', '.svg', '.gif')
 
@@ -128,7 +133,7 @@ function Get-Tiles {
 function Save-Tiles($t) { Write-JsonFile $tilesPath ([ordered]@{ sections = @($t.sections); tiles = @($t.tiles) }) }
 function Get-Layout {
   if (Test-Path $layoutPath) { try { return ([IO.File]::ReadAllText($layoutPath) | ConvertFrom-Json) } catch { Write-Log "layout.json unreadable: $($_.Exception.Message)" } }
-  return [pscustomobject]@{ sections = @(); order = [pscustomobject]@{}; sizes = [pscustomobject]@{} }
+  return [pscustomobject]@{ sections = @(); order = [pscustomobject]@{}; sizes = [pscustomobject]@{}; styles = [pscustomobject]@{} }
 }
 function Find-Tile($t, [string]$id) { return ($t.tiles | Where-Object { $_.id -eq $id } | Select-Object -First 1) }
 function Get-Prop($o, [string]$name) { if ($null -eq $o) { return $null }; $p = $o.PSObject.Properties[$name]; if ($p) { return $p.Value }; return $null }
@@ -337,6 +342,32 @@ function Get-ImageExt([byte[]]$b) {
 }
 function Remove-Icon([string]$id) { foreach ($e in $iconExts) { $p = Join-Path $iconDir ($id + $e); if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force } } }
 
+# ---------------------------------------------------------------- settings
+# The look of the page. Every value is checked against a list or a range, so config.json never holds anything else.
+$appearanceSpec = [ordered]@{
+  theme = @('system', 'light', 'dark'); hover = @('zoom', 'fade', 'off'); glass = @('frosted', 'plain')
+  billboard = @('random', 'hover', 'custom', 'off'); density = @('compact', 'cozy', 'roomy'); layout = @('boxed', 'full')
+  radius = @(0, 24); gap = @(4, 28); bbHeight = @(30, 90); bbOpacity = @(10, 100); bbBlur = @(0, 40)
+  showDesc = 'bool'; showDots = 'bool'; showGreeting = 'bool'; showChips = 'bool'
+}
+function ConvertTo-Appearance($in) {
+  $out = [ordered]@{}
+  foreach ($k in $appearanceSpec.Keys) {
+    $v = Get-Prop $in $k
+    if ($null -eq $v) { continue }
+    $spec = $appearanceSpec[$k]
+    if ($spec -eq 'bool') { $out[$k] = [bool]$v }
+    elseif ($spec[0] -is [int]) { $n = 0; if ([double]::TryParse([string]$v, [ref]$n)) { $out[$k] = [int][Math]::Max($spec[0], [Math]::Min($spec[1], $n)) } }
+    elseif ($spec -contains [string]$v) { $out[$k] = [string]$v }
+  }
+  return $out
+}
+$startupLnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'AppLauncher.lnk'
+function Set-Startup([bool]$on) {
+  if ($on) { . (Join-Path $Root 'lib\shortcuts.ps1'); [void](New-LauncherShortcut $Root $startupLnk 'open-launcher.ps1' 'Starts AppLauncher at logon') }
+  else { Remove-Item -LiteralPath $startupLnk -Force -ErrorAction SilentlyContinue }
+}
+
 # ---------------------------------------------------------------- native picker
 function Show-Picker([string]$kind) {
   Add-Type -AssemblyName System.Windows.Forms
@@ -376,7 +407,9 @@ while ($listener.IsListening) {
       if ($path -eq '/api/data') {
         $t = Get-Tiles
         $c = [IO.File]::ReadAllText($cfgPath) | ConvertFrom-Json
-        Send-Obj $ctx 200 ([ordered]@{ version = $Version; config = $c; sections = @($t.sections); tiles = @($t.tiles); layout = (Get-Layout); icons = (Get-IconMap) })
+        $about = $null; try { $about = [IO.File]::ReadAllText((Join-Path $www 'brand\about.json')) | ConvertFrom-Json } catch { }
+        Send-Obj $ctx 200 ([ordered]@{ version = $Version; config = $c; sections = @($t.sections); tiles = @($t.tiles); layout = (Get-Layout); icons = (Get-IconMap)
+                                       startup = (Test-Path -LiteralPath $startupLnk); about = $about })
         continue
       }
       if ($path -eq '/api/docker') { Send-Obj $ctx 200 (Get-DockerStates); continue }
@@ -396,7 +429,9 @@ while ($listener.IsListening) {
     if ($path -eq '/api/icon') {
       $id = [string]$req.QueryString['id']
       if ($id -notmatch $idPattern) { Send-Error $ctx 400 'Bad tile id'; continue }
-      if ($req.QueryString['kind'] -eq 'thumb') { $id += '.thumb' }
+      $kind = [string]$req.QueryString['kind']; if (-not $kind) { $kind = 'icon' }
+      if (-not $imageKinds.ContainsKey($kind)) { Send-Error $ctx 400 'Unknown image kind'; continue }
+      $id += $imageKinds[$kind]
       $bytes = Read-Bytes $req 5MB
       if ($null -eq $bytes) { Send-Error $ctx 413 'Image is larger than 5 MB'; continue }
       $ext = Get-ImageExt $bytes
@@ -441,9 +476,11 @@ while ($listener.IsListening) {
       '/api/layout' {
         $t = Get-Tiles
         $known = @($t.sections | ForEach-Object { $_.id })
-        $lay = [ordered]@{ sections = @(@($body.sections) | Where-Object { $known -contains $_ }); order = [ordered]@{}; sizes = [ordered]@{} }
+        $lay = [ordered]@{ sections = @(@($body.sections) | Where-Object { $known -contains $_ }); order = [ordered]@{}; sizes = [ordered]@{}; styles = [ordered]@{} }
         if ($body.order) { foreach ($p in $body.order.PSObject.Properties) { if ($known -contains $p.Name) { $lay.order[$p.Name] = @(@($p.Value) | Where-Object { $_ -match $idPattern }) } } }
         if ($body.sizes) { foreach ($p in $body.sizes.PSObject.Properties) { if ($p.Name -match $idPattern -and $sizes -contains $p.Value) { $lay.sizes[$p.Name] = $p.Value } } }
+        # per-tile look: a colour for the tile at rest (#rrggbb), nothing else is kept
+        if ($body.styles) { foreach ($p in $body.styles.PSObject.Properties) { $c = [string](Get-Prop $p.Value 'color'); if ($p.Name -match $idPattern -and $c -match '^#[0-9a-fA-F]{6}$') { $lay.styles[$p.Name] = [ordered]@{ color = $c } } } }
         Write-JsonFile $layoutPath $lay
         Send-Obj $ctx 200 ([ordered]@{ ok = $true })
       }
@@ -453,7 +490,7 @@ while ($listener.IsListening) {
         $id = [string]$body.id
         $t.tiles = @($t.tiles | Where-Object { $_.id -ne $id })
         Save-Tiles $t
-        if ($id -match $idPattern) { Remove-Icon $id; Remove-Icon "$id.thumb" }
+        if ($id -match $idPattern) { foreach ($k in $imageKinds.Values) { Remove-Icon ($id + $k) } }
         Write-Log "Deleted tile $id"
         Send-Obj $ctx 200 ([ordered]@{ ok = $true })
       }
@@ -466,7 +503,7 @@ while ($listener.IsListening) {
         Save-Tiles $t
         Send-Obj $ctx 200 ([ordered]@{ ok = $true })
       }
-      '/api/icon/reset' { $id = [string]$body.id; if ($id -match $idPattern) { if ($body.kind -eq 'thumb') { $id += '.thumb' }; Remove-Icon $id }; Send-Obj $ctx 200 ([ordered]@{ ok = $true; icons = (Get-IconMap) }) }
+      '/api/icon/reset' { $id = [string]$body.id; $kind = [string]$body.kind; if (-not $kind) { $kind = 'icon' }; if ($id -match $idPattern -and $imageKinds.ContainsKey($kind)) { Remove-Icon ($id + $imageKinds[$kind]) }; Send-Obj $ctx 200 ([ordered]@{ ok = $true; icons = (Get-IconMap) }) }
       '/api/icon/fetch' {
         $a = '-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $Root 'fetch-icons.ps1') + '"'
         if ($body.id -and [string]$body.id -match $idPattern) { $a += ' -Id ' + $body.id }
@@ -475,6 +512,22 @@ while ($listener.IsListening) {
         Start-Process -FilePath 'powershell.exe' -ArgumentList $a -WindowStyle Hidden
         Send-Obj $ctx 200 ([ordered]@{ started = $true })
       }
+      '/api/settings' {
+        $c = [IO.File]::ReadAllText($cfgPath) | ConvertFrom-Json
+        if ($null -ne (Get-Prop $body 'greetings')) {
+          $g = @(@($body.greetings) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ } | ForEach-Object { if ($_.Length -gt 140) { $_.Substring(0, 140) } else { $_ } } | Select-Object -First 200)
+          $c | Add-Member -NotePropertyName greetings -NotePropertyValue $g -Force
+        }
+        if ($null -ne (Get-Prop $body 'appearance')) { $c | Add-Member -NotePropertyName appearance -NotePropertyValue (ConvertTo-Appearance $body.appearance) -Force }
+        if ($null -ne (Get-Prop $body 'openAtLogon')) {
+          $on = [bool]$body.openAtLogon
+          $c | Add-Member -NotePropertyName openAtLogon -NotePropertyValue $on -Force
+          Set-Startup $on
+        }
+        Write-JsonFile $cfgPath $c
+        Send-Obj $ctx 200 ([ordered]@{ config = $c; startup = (Test-Path -LiteralPath $startupLnk) })
+      }
+      '/api/open-data' { Open-Folder $Data; Send-Obj $ctx 200 ([ordered]@{ ok = $true }) }
       '/api/pick' { Send-Obj $ctx 200 ([ordered]@{ path = (Show-Picker ([string]$body.kind)) }) }
       default { Send-Error $ctx 404 'Not found' }
     }

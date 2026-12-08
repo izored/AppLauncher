@@ -15,10 +15,23 @@ $exts = '.png', '.jpg', '.webp', '.ico', '.svg', '.gif'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 function Write-Log([string]$m) { try { Add-Content -LiteralPath $logFile -Value ('{0}  {1}' -f (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'), $m) -Encoding UTF8 } catch { } }
 
+# 6 seconds at most per request: a tile whose app is not running must not hold up the others
 function Get-Bytes([string]$url) {
-  $wc = New-Object System.Net.WebClient
-  $wc.Headers['User-Agent'] = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppLauncher'
-  try { return , $wc.DownloadData($url) } catch { return $null } finally { $wc.Dispose() }
+  # "localhost" can resolve to ::1 first, where some Docker ports accept and then hang: use IPv4
+  $url = $url -replace '^(https?://)localhost([:/]|$)', '${1}127.0.0.1$2'
+  try {
+    $req = [Net.HttpWebRequest]::Create($url)
+    $req.UserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppLauncher'
+    $req.Timeout = 6000; $req.ReadWriteTimeout = 6000
+    $res = $req.GetResponse()
+    try {
+      $ms = New-Object IO.MemoryStream
+      $script:LastUrl = $res.ResponseUri.AbsoluteUri   # where redirects ended: relative icon links resolve from here
+      $res.GetResponseStream().CopyTo($ms)
+      if ($ms.Length -gt 5MB) { return $null }
+      return , $ms.ToArray()
+    } finally { $res.Close() }
+  } catch { return $null }
 }
 function Get-Ext([byte[]]$b) {
   if (-not $b -or $b.Length -lt 12) { return $null }
@@ -37,7 +50,9 @@ function Remove-Base([string]$base) { foreach ($e in $exts) { Remove-Item -Liter
 function Find-IconUrls([string]$pageUrl) {
   $urls = New-Object System.Collections.ArrayList
   $html = $null
+  $script:LastUrl = $null
   try { $html = [Text.Encoding]::UTF8.GetString((Get-Bytes $pageUrl)) } catch { }
+  if ($script:LastUrl) { $pageUrl = $script:LastUrl }
   if ($html) {
     $links = [regex]::Matches($html, '<link\b[^>]*>', 'IgnoreCase') | ForEach-Object { $_.Value }
     $scored = foreach ($l in $links) {

@@ -8,6 +8,16 @@ AppLauncher is a bento grid of tiles. Big tiles for the apps you open every day,
 
 It runs entirely on your machine: a small PowerShell server and a web page at `http://localhost:8791`. Nothing to install, no account, no telemetry.
 
+![AppLauncher with demo tiles, a faded billboard behind the greeting and one tile in its hover state](docs/images/home.png)
+
+<details><summary>Dark mode</summary>
+
+![AppLauncher in dark mode](docs/images/home-dark.png)
+
+</details>
+
+<sub>Screenshots use demo tiles, not anyone's real apps.</sub>
+
 ![Platform: Windows 10/11](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0e0e0e)
 ![Windows PowerShell 5.1](https://img.shields.io/badge/PowerShell-5.1-0e0e0e)
 ![No dependencies](https://img.shields.io/badge/dependencies-none-0e0e0e)
@@ -15,7 +25,7 @@ It runs entirely on your machine: a small PowerShell server and a web page at `h
 
 ## Features
 
-- **Bento grid.** Tiles come in 1x1, 2x1 and 2x2. Size them by how much you use them.
+- **Bento grid.** Six tile sizes: 1x1, 2x1, 1x2, 2x2, 3x2 and a 4x2 banner. Size them by how much you use them.
 - **Drag to reorder.** Grab a tile and move it. The others slide out of the way. The layout is saved straight away.
 - **Sections.** Make your own (Apps, Services, Sites, anything), rename them, reorder them. Filter with the chips at the top.
 - **A GitHub section that fills itself.** Give it a user name and your repos show up as tiles, newest push first. With the [GitHub CLI](https://cli.github.com) signed in, private repos too.
@@ -26,9 +36,13 @@ It runs entirely on your machine: a small PowerShell server and a web page at `h
   - a Docker container: if it is stopped, one click on **Start it** runs `docker start`. Never `compose up`, never a recreate, never a `down`.
 - **Status dots.** Green when the app answers, amber when its container is stopped, grey when nothing answers. Checked when the page opens and every 30 seconds while you look at it.
 - **Hover thumbnails.** Point at a tile and a screenshot of the app fades in and slowly zooms, with the title on frosted glass. AppLauncher captures them for you with headless Chrome or Edge, or drop your own image on a tile.
-- **Right-click** any tile: open the public link, the folder, VS Code, the GitHub repo, change the size, edit.
+- **Right-click menu.** Open, Resize with little size previews, Customize (tile colour, an image at rest, a hover background, the icon), More (public link, folder, VS Code, GitHub repo, start the container), Edit, Remove.
+- **Make each tile yours.** Pick a colour from the swatches or any colour at all, and the text flips to white or black to stay readable. Give a tile an image at rest, a different image on hover, or both.
+- **Billboard.** A big image sits behind the greeting and fades down into the page, like a streaming app's hero banner. Random from your tiles each launch, following the tile you point at, or your own picture.
+- **Light and dark.** Follows Windows by default, or pick one.
+- **Settings** (`,` or the sliders button): theme, density, full width or boxed, corner radius, spacing, hover effect, glass, what tiles show, billboard height, strength and blur, your greetings, open at logon. Every change applies live.
 - **A greeting that changes every time.** Twenty lines out of the box, all yours to rewrite in `config.json`.
-- **Instant search.** Press `/` or `Ctrl+K`, type, `Enter` opens the first match. `E` toggles edit mode.
+- **Instant search.** A loupe that opens into a search box when you point at it. Or press `/` or `Ctrl+K`, type, `Enter` opens the first match. `E` toggles edit mode.
 - **Your data stays yours.** The program folder holds no personal data, so you can clone it, update it, even publish your fork. See [Where your data lives](#where-your-data-lives).
 
 ## Quick start
@@ -49,10 +63,10 @@ Everything personal is kept apart from the program:
 
 | File | What it holds |
 |---|---|
-| `config.json` | port, window size, greetings, open at logon |
+| `config.json` | port, window size, greetings, open at logon, appearance |
 | `tiles.json` | your sections and tiles: names, links, scripts, folders |
-| `layout.json` | the order and size of each tile |
-| `icons\` | tile icons and thumbnails |
+| `layout.json` | the order, size and colour of each tile |
+| `icons\` | tile icons, images at rest, hover backgrounds and the billboard |
 | `backups\` | a daily copy of the three JSON files, 14 days kept |
 
 By default that folder is `%LOCALAPPDATA%\AppLauncher`. To keep it somewhere else, put the folder's path on the first line of a `data-path.txt` file next to `server.ps1`, or set the `APPLAUNCHER_DATA` environment variable. `data-path.txt` is ignored by git.
@@ -98,6 +112,8 @@ It refuses your data files, full paths into a user folder or a second drive, and
 ## Made with
 
 Windows PowerShell 5.1, plain HTML, CSS and JavaScript. No build step, no `node_modules`. Built with a lot of help from Claude.
+
+Made by [Reda Izo](https://dev.izo.red). The credits live in Settings too, with a feedback link. If you fork it, change `www/brand/about.json` to your own. <!-- privacy-ok -->
 
 ## License
 

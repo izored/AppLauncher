@@ -1,15 +1,20 @@
 'use strict';
 // AppLauncher page: renders sections of bento tiles, launches them through the local server,
-// lets you drag to reorder, resize and edit. Everything personal lives in the data folder,
-// served by server.ps1 at /api/data.
+// lets you drag to reorder, resize, recolour and edit. Everything personal lives in the data
+// folder, served by server.ps1 at /api/data.
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
-const SIZES = ['1x1', '2x1', '2x2'];
+const SIZES = [['1x1', 'Small'], ['2x1', 'Wide'], ['1x2', 'Tall'], ['2x2', 'Medium'], ['3x2', 'Large'], ['4x2', 'Banner']];
+const SIZE_IDS = SIZES.map(s => s[0]);
+const COLORS = ['#0a0a0a', '#ffffff', '#e5484d', '#f2994a', '#f2c94c', '#27ae60', '#2d9cdb', '#3b3bd6', '#9b51e0', '#eb5a9b', '#8d6e63', '#5b6b73'];
+const DEFAULT_LOOK = { theme: 'system', density: 'cozy', layout: 'boxed', radius: 10, gap: 12, hover: 'zoom', glass: 'frosted',
+  billboard: 'random', bbHeight: 62, bbOpacity: 85, bbBlur: 0, showDesc: true, showDots: true, showGreeting: true, showChips: true };
+const CELL = { compact: 116, cozy: 136, roomy: 164 };
 
 const state = {
-  config: {}, sections: [], tiles: [], layout: { sections: [], order: {}, sizes: {} }, icons: {},
-  repos: [], status: {}, docker: { available: false, states: {} },
+  config: {}, sections: [], tiles: [], layout: { sections: [], order: {}, sizes: {}, styles: {} }, icons: {},
+  repos: [], status: {}, docker: { available: false, states: {} }, look: { ...DEFAULT_LOOK }, about: null, startup: false,
   filter: localStorage.getItem('al.filter') || 'all', query: '', edit: false,
 };
 
@@ -27,22 +32,26 @@ async function upload(id, kind, file) {
   if (!r.ok) throw new Error(j.error || r.statusText);
   state.icons = j.icons;
 }
+const img = key => state.icons[key] ? `/icons/${state.icons[key]}` : null;
 
 // ---------------------------------------------------------------- data
 async function load() {
   const d = await api('/api/data');
-  Object.assign(state, { config: d.config || {}, sections: d.sections || [], tiles: d.tiles || [], icons: d.icons || {} });
+  Object.assign(state, { config: d.config || {}, sections: d.sections || [], tiles: d.tiles || [], icons: d.icons || {}, about: d.about, startup: !!d.startup });
   const l = d.layout || {};
-  state.layout = { sections: l.sections || [], order: l.order || {}, sizes: l.sizes || {} };
+  state.layout = { sections: l.sections || [], order: l.order || {}, sizes: l.sizes || {}, styles: l.styles || {} };
+  state.look = { ...DEFAULT_LOOK, ...(state.config.appearance || {}) };
   if (state.filter !== 'all' && !state.sections.some(s => s.id === state.filter)) state.filter = 'all';
+  applyLook();
   greet();
   render();
+  startBillboard();
   if (state.sections.some(s => s.kind === 'github')) loadRepos();
   refreshStatus();
   refreshDocker();
 }
 async function loadRepos(refresh) {
-  try { const g = await api('/api/github' + (refresh ? '?refresh=1' : '')); state.repos = g.repos || []; }
+  try { const g = await api('/api/github' + (refresh ? '?refresh=1' : '')); state.repos = g.repos || []; state.repoError = null; }
   catch (e) { state.repos = []; state.repoError = e.message; }
   render();
 }
@@ -67,10 +76,77 @@ function tilesOf(sec) {
   return out;
 }
 const sizeOf = t => state.layout.sizes[t.id] || t.size || '1x1';
-const findTile = id => {
-  for (const s of state.sections) { const t = tilesOf(s).find(x => x.id === id); if (t) return t; }
-  return null;
-};
+const findTile = id => { for (const s of state.sections) { const t = tilesOf(s).find(x => x.id === id); if (t) return t; } return null; };
+
+// ---------------------------------------------------------------- look (Settings > Look and Billboard)
+function applyLook() {
+  const L = state.look, root = document.documentElement, b = document.body;
+  root.dataset.theme = L.theme;
+  root.style.setProperty('--radius', L.radius + 'px');
+  root.style.setProperty('--radius-sm', Math.max(0, Math.round(L.radius * 0.6)) + 'px');
+  root.style.setProperty('--gap', L.gap + 'px');
+  root.style.setProperty('--cell', (CELL[L.density] || 136) + 'px');
+  root.style.setProperty('--bb-h', L.bbHeight + 'vh');
+  root.style.setProperty('--bb-opacity', L.bbOpacity / 100);
+  root.style.setProperty('--bb-blur', L.bbBlur + 'px');
+  b.classList.toggle('layout-full', L.layout === 'full');
+  b.classList.toggle('hover-fade', L.hover === 'fade');
+  b.classList.toggle('hover-off', L.hover === 'off');
+  b.classList.toggle('glass-plain', L.glass === 'plain');
+  b.classList.toggle('hide-desc', !L.showDesc);
+  b.classList.toggle('hide-dots', !L.showDots);
+  b.classList.toggle('hide-greeting', !L.showGreeting);
+  b.classList.toggle('hide-chips', !L.showChips);
+}
+let lookTimer;
+function setLook(key, value) {
+  state.look[key] = value;
+  applyLook();
+  if (key === 'billboard') startBillboard();
+  paintSettings();
+  clearTimeout(lookTimer);
+  lookTimer = setTimeout(() => api('/api/settings', { appearance: state.look }).catch(e => toast(e.message)), 300);
+}
+
+// ---------------------------------------------------------------- billboard: an image behind the page that fades into it
+let bbFront = 'bbA', bbCurrent = null;
+function showBillboard(url) {
+  if (!url || url === bbCurrent) return;
+  bbCurrent = url;
+  const next = bbFront === 'bbA' ? 'bbB' : 'bbA';
+  const pre = new Image();
+  pre.onload = () => {
+    const n = $('#' + next), o = $('#' + bbFront);
+    n.style.backgroundImage = `url('${url}')`;
+    n.classList.add('on'); o.classList.remove('on');
+    bbFront = next;
+  };
+  pre.src = url;
+}
+function billboardPool() {
+  const pool = [];
+  for (const t of state.tiles) { const u = img(t.id + '.thumb') || img(t.id + '.rest'); if (u) pool.push(u); }
+  return pool;
+}
+function startBillboard() {
+  const mode = state.look.billboard;
+  let url = null;
+  if (mode === 'custom') url = img('_billboard');
+  else if (mode === 'random' || mode === 'hover') { const p = billboardPool(); if (p.length) url = p[Math.floor(Math.random() * p.length)]; }
+  const on = mode !== 'off' && !!url;
+  $('#billboard').classList.toggle('hidden', !on);
+  document.body.classList.toggle('has-bb', on);
+  if (!on) { bbCurrent = null; $$('.billboard .bb').forEach(el => el.classList.remove('on')); return; }
+  showBillboard(url);
+}
+let hoverTimer;
+document.addEventListener('mouseover', e => {
+  if (state.look.billboard !== 'hover') return;
+  const el = e.target.closest?.('.tile');
+  if (!el) return;
+  clearTimeout(hoverTimer);
+  hoverTimer = setTimeout(() => { const id = el.dataset.id; showBillboard(img(id + '.thumb') || img(id + '.rest')); }, 220);
+});
 
 // ---------------------------------------------------------------- greeting
 function greet() {
@@ -84,29 +160,37 @@ function greet() {
 }
 
 // ---------------------------------------------------------------- render
-function hue(s) { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360; return h; }
+function hue(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; }
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
+function isDark(hex) {
+  const n = parseInt(hex.slice(1), 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.6;
+}
 const GH_ICON = '<svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>';
 
 function tileHtml(t) {
   const size = sizeOf(t);
-  const icon = state.icons[t.id], thumb = state.icons[t.id + '.thumb'];
+  const icon = img(t.id), thumb = img(t.id + '.thumb'), rest = img(t.id + '.rest');
+  const color = state.layout.styles[t.id]?.color;
   let chip;
-  if (icon) chip = `<img src="/icons/${esc(icon)}" alt="">`;
+  if (icon) chip = `<img src="${esc(icon)}" alt="">`;
   else if (t.github) chip = GH_ICON;
   else if (t.icon && [...t.icon].length <= 3) chip = esc(t.icon);
   else chip = esc((t.name || '?').trim().charAt(0).toUpperCase());
   let layer;
-  if (thumb) layer = `<div class="thumb" style="background-image:url('/icons/${esc(thumb)}')"></div>`;
-  else if (icon) layer = `<div class="thumb soft" style="background-image:url('/icons/${esc(icon)}');background-color:hsl(${hue(t.name)} 30% 30%)"></div>`;
-  else { const h = hue(t.name || t.id); layer = `<div class="thumb tint" style="background:linear-gradient(135deg,hsl(${h} 45% 42%),hsl(${(h + 50) % 360} 50% 22%))"></div>`; }
+  if (thumb) layer = `<div class="thumb" style="background-image:url('${esc(thumb)}')"></div>`;
+  else if (rest) layer = `<div class="thumb" style="background-image:url('${esc(rest)}')"></div>`;
+  else if (icon) layer = `<div class="thumb soft" style="background-image:url('${esc(icon)}');background-color:hsl(${hue(t.name)} 30% 30%)"></div>`;
+  else { const h = hue(t.name || t.id); layer = `<div class="thumb" style="background:linear-gradient(135deg,hsl(${h} 45% 42%),hsl(${(h + 50) % 360} 50% 22%))"></div>`; }
+  const cls = ['tile', 's' + size];
+  if (rest) cls.push('has-rest');
+  if (color) cls.push('colored', isDark(color) ? 'on-dark' : 'on-light');
   const st = state.status[t.id];
   const dot = t.github ? 'none' : (st || (t.url ? '' : 'none'));
   const dotTitle = { up: 'Running', stopped: 'Container stopped', '': 'Not answering' }[dot] || '';
-  const tools = t.github ? `<span class="edit-tools"><button data-act="size" title="Size">${size.replace('x', '×')}</button></span>`
-    : `<span class="edit-tools"><button data-act="size" title="Size">${size.replace('x', '×')}</button><button data-act="edit" title="Edit">✎</button></span>`;
-  return `<div class="tile s${size}" data-id="${esc(t.id)}" tabindex="0" role="button" aria-label="${esc(t.name)}">
-    ${layer}<div class="shade"></div>
+  const tools = `<span class="edit-tools"><button data-act="size" title="Next size">${size.replace('x', '×')}</button>${t.github ? '' : '<button data-act="edit" title="Edit">✎</button>'}</span>`;
+  return `<div class="${cls.join(' ')}" data-id="${esc(t.id)}" tabindex="0" role="button" aria-label="${esc(t.name)}"${color ? ` style="background:${esc(color)}"` : ''}>
+    ${rest ? `<div class="rest" style="background-image:url('${esc(rest)}')"></div>` : ''}${layer}<div class="shade"></div>
     <div class="icon">${chip}</div>${t.tag && size !== '1x1' ? `<span class="tag">${esc(t.tag)}</span>` : ''}
     <span class="dot ${dot}" title="${dotTitle}"></span>${tools}
     <div class="meta"><div class="title">${esc(t.name)}</div>${t.desc ? `<div class="desc">${esc(t.desc)}</div>` : ''}</div>
@@ -121,11 +205,9 @@ function matches(t) {
 
 function render() {
   const secs = orderedSections();
-  // chips
   const chips = [`<button class="chip-btn ${state.filter === 'all' ? 'on' : ''}" data-filter="all">All</button>`]
     .concat(secs.map(s => `<button class="chip-btn ${state.filter === s.id ? 'on' : ''}" data-filter="${esc(s.id)}">${esc(s.name)}<span class="n">${tilesOf(s).length}</span></button>`));
   $('#chips').innerHTML = chips.join('');
-  // sections
   const html = [];
   for (const s of secs) {
     if (state.filter !== 'all' && state.filter !== s.id) continue;
@@ -164,9 +246,8 @@ async function refreshStatus() {
     while (i < list.length) {
       const t = list[i++];
       const up = await checkUrl(t.url);
-      const prev = state.status[t.id];
       const next = up ? 'up' : (t.container && state.docker.states[t.container] && state.docker.states[t.container] !== 'running' ? 'stopped' : '');
-      if (prev !== next) { state.status[t.id] = next; paintDot(t.id); }
+      if (state.status[t.id] !== next) { state.status[t.id] = next; paintDot(t.id); }
     }
   };
   await Promise.all(Array.from({ length: 6 }, worker));
@@ -187,12 +268,14 @@ async function refreshDocker() {
     paintDot(t.id);
   }
 }
-setInterval(() => { if (!document.hidden) { refreshStatus(); } }, 30000);
-setInterval(() => { if (!document.hidden) { refreshDocker(); } }, 60000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { greetIfLongAway(); refreshStatus(); } });
+setInterval(() => { if (!document.hidden) refreshStatus(); }, 30000);
+setInterval(() => { if (!document.hidden) refreshDocker(); }, 60000);
 let hiddenAt = 0;
-document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = Date.now(); });
-function greetIfLongAway() { if (hiddenAt && Date.now() - hiddenAt > 10 * 60 * 1000) greet(); }
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (hiddenAt && Date.now() - hiddenAt > 10 * 60 * 1000) { greet(); if (state.look.billboard === 'random') startBillboard(); }
+  refreshStatus();
+});
 
 // ---------------------------------------------------------------- toast
 let toastTimer;
@@ -238,21 +321,24 @@ async function startContainer(t) {
 
 // ---------------------------------------------------------------- layout saving
 function readLayoutFromDom() {
-  for (const g of $$('.grid[data-grid]')) {
-    if (state.query) continue;   // a filtered grid shows only part of a section: never save that
-    state.layout.order[g.dataset.grid] = $$('.tile', g).map(el => el.dataset.id);
-  }
+  if (state.query) return;   // a filtered grid shows only part of a section: never save that
+  for (const g of $$('.grid[data-grid]')) state.layout.order[g.dataset.grid] = $$('.tile', g).map(el => el.dataset.id);
 }
 let saveTimer;
 function saveLayout() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => api('/api/layout', { sections: orderedSections().map(s => s.id), order: state.layout.order, sizes: state.layout.sizes }).catch(e => toast(e.message)), 250);
+  saveTimer = setTimeout(() => api('/api/layout', { sections: orderedSections().map(s => s.id), order: state.layout.order, sizes: state.layout.sizes, styles: state.layout.styles })
+    .catch(e => toast(e.message)), 250);
 }
 function setSize(id, size) {
   state.layout.sizes[id] = size;
   const el = $(`.tile[data-id="${CSS.escape(id)}"]`);
-  if (el) flip(el.parentElement, () => { el.classList.remove('s1x1', 's2x1', 's2x2'); el.classList.add('s' + size); const b = $('[data-act="size"]', el); if (b) b.textContent = size.replace('x', '×'); });
+  if (el) flip(el.parentElement, () => { el.classList.remove(...SIZE_IDS.map(s => 's' + s)); el.classList.add('s' + size); const b = $('[data-act="size"]', el); if (b) b.textContent = size.replace('x', '×'); });
   saveLayout();
+}
+function setColor(id, color) {
+  if (color) state.layout.styles[id] = { color }; else delete state.layout.styles[id];
+  render(); saveLayout();
 }
 
 // FLIP: record where tiles are, change the DOM, then slide each tile from its old place to its new one
@@ -319,9 +405,9 @@ function endDrag() {
 document.addEventListener('pointerup', endDrag);
 document.addEventListener('pointercancel', endDrag);
 
-// ---------------------------------------------------------------- clicks
+// ---------------------------------------------------------------- clicks and keys
 document.addEventListener('click', async e => {
-  if (suppressClick) return;
+  if (suppressClick || e.target.closest('.menu, .settings, dialog')) return;
   const chip = e.target.closest('[data-filter]');
   if (chip) { state.filter = chip.dataset.filter; localStorage.setItem('al.filter', state.filter); render(); return; }
   const add = e.target.closest('[data-add]');
@@ -332,67 +418,127 @@ document.addEventListener('click', async e => {
   const tile = e.target.closest('.tile');
   if (act && tile) {
     const id = tile.dataset.id;
-    if (act.dataset.act === 'size') setSize(id, SIZES[(SIZES.indexOf(sizeOf(findTile(id))) + 1) % SIZES.length]);
+    if (act.dataset.act === 'size') setSize(id, SIZE_IDS[(SIZE_IDS.indexOf(sizeOf(findTile(id))) + 1) % SIZE_IDS.length]);
     if (act.dataset.act === 'edit') openEditor(id);
     return;
   }
-  if (tile && !e.target.closest('.menu')) { if (state.edit && !findTile(tile.dataset.id)?.github) openEditor(tile.dataset.id); else launch(tile.dataset.id); return; }
-  if (!e.target.closest('.menu')) closeMenu();
+  if (tile) { if (state.edit && !findTile(tile.dataset.id)?.github) openEditor(tile.dataset.id); else launch(tile.dataset.id); return; }
+  closeMenu();
 });
 document.addEventListener('keydown', e => {
   const typing = e.target.matches('input, select, textarea');
   if ((e.key === '/' && !typing) || (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey))) { e.preventDefault(); $('#q').focus(); $('#q').select(); return; }
-  if (e.key === 'Escape') { closeMenu(); if (state.edit && !typing) { state.edit = false; render(); } }
-  if (e.key.toLowerCase() === 'e' && !typing && !e.ctrlKey && !$('#tileDlg').open) { state.edit = !state.edit; render(); }
+  if (e.key === 'Escape') { if ($('.menu')) { closeMenu(); return; } if ($('#settings').classList.contains('open')) { openSettings(false); return; } if (state.edit && !typing) { state.edit = false; render(); } }
+  if (typing || $('#tileDlg').open || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key.toLowerCase() === 'e') { state.edit = !state.edit; render(); }
+  if (e.key === ',') openSettings(true);
   if (e.key === 'Enter' && e.target.classList?.contains('tile')) launch(e.target.dataset.id);
 });
-$('#q').addEventListener('input', e => { state.query = e.target.value.trim(); render(); });
-$('#q').addEventListener('keydown', e => {
+const q = $('#q');
+q.addEventListener('input', () => { state.query = q.value.trim(); $('#searchBox').classList.toggle('has-text', !!q.value); render(); });
+q.addEventListener('keydown', e => {
   if (e.key === 'Enter') { const first = $('.tile'); if (first) launch(first.dataset.id); }
-  if (e.key === 'Escape') { e.target.value = ''; state.query = ''; render(); e.target.blur(); }
+  if (e.key === 'Escape') { q.value = ''; state.query = ''; $('#searchBox').classList.remove('has-text'); render(); q.blur(); }
 });
 $('#editBtn').onclick = () => { state.edit = !state.edit; render(); };
 
-// ---------------------------------------------------------------- right-click menu
-function closeMenu() { $('.menu')?.remove(); $$('.tile.hot').forEach(el => el.classList.remove('hot')); }
+// ---------------------------------------------------------------- right-click menu: Open, Resize, Customize, More
+function closeMenu() { $$('.menu').forEach(m => m.remove()); $$('.tile.hot').forEach(el => el.classList.remove('hot')); }
+const sizeGlyph = s => { const [w, h] = s.split('x').map(Number); let c = ''; for (let r = 0; r < 2; r++) for (let x = 0; x < 4; x++) c += `<i class="${x < w && r < h ? 'f' : ''}"></i>`; return `<span class="size-glyph">${c}</span>`; };
+function item(label, act, extra = '') { return `<button class="mi ${extra}" data-m="${act}">${label}</button>`; }
+function sub(label, inner) { return `<div class="mi" data-sub>${label}<span class="k">›</span><div class="menu sub">${inner}</div></div>`; }
+
 document.addEventListener('contextmenu', e => {
   const el = e.target.closest('.tile');
-  if (!el) return;
+  if (!el || e.target.closest('.settings, dialog')) return;
   e.preventDefault();
   closeMenu();
   const t = findTile(el.dataset.id);
   if (!t) return;
-  const items = [];
-  items.push(['main', 'Open']);
-  if (t.script && t.url) items.push(['url', 'Open link only']);
-  if (t.publicUrl) items.push(['public', t.github ? 'Open homepage' : 'Open public link']);
-  if (t.container && state.status[t.id] === 'stopped') items.push(['start', 'Start container']);
-  if (t.folder) { items.push(['folder', 'Open folder']); items.push(['code', 'Open in VS Code']); }
-  if (t.repo) items.push(['repo', 'Open on GitHub']);
   const size = sizeOf(t);
+  const color = state.layout.styles[t.id]?.color || '';
+  const hasRest = !!img(t.id + '.rest'), hasThumb = !!img(t.id + '.thumb'), hasIcon = !!img(t.id);
+  const more = [];
+  if (t.script && t.url) more.push(item('Open link only', 'url'));
+  if (t.publicUrl) more.push(item(t.github ? 'Open homepage' : 'Open public link', 'public'));
+  if (t.container && state.status[t.id] === 'stopped') more.push(item('Start container', 'start'));
+  if (t.folder) { more.push(item('Open folder', 'folder')); more.push(item('Open in VS Code', 'code')); }
+  if (t.repo) more.push(item('Open on GitHub', 'repo'));
+  const resize = SIZES.map(([s, n]) => `<button class="mi ${s === size ? 'check' : ''}" data-size="${s}">${sizeGlyph(s)}${n}<span class="k">${s.replace('x', '×')}</span></button>`).join('');
+  const swatches = `<div class="label">Tile colour</div><div class="swatches">${COLORS.map(c => `<button data-color="${c}" class="${c === color ? 'on' : ''}" style="background:${c}" title="${c}"></button>`).join('')}
+      <label title="Pick any colour" style="background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red)"><input type="color" data-colorpick value="${color || '#3b3bd6'}"></label>
+      <button class="none" data-color="" title="No colour"></button></div>`;
+  const custom = swatches + '<hr>' +
+    item('Image at rest…', 'pick-rest') + (hasRest ? item('Remove image at rest', 'reset-rest') : '') +
+    item('Hover background…', 'pick-thumb') + (t.github ? '' : item('Capture hover from site', 'capture')) + (hasThumb ? item('Remove hover background', 'reset-thumb') : '') + '<hr>' +
+    item('Icon…', 'pick-icon') + (t.github ? '' : item('Find the site icon', 'fetch-icon')) + (hasIcon ? item('Remove icon', 'reset-icon') : '');
   const m = document.createElement('div');
   m.className = 'menu';
-  m.innerHTML = items.map(([a, l]) => `<button data-m="${a}">${l}</button>`).join('') +
-    `<hr><div class="sizes">${SIZES.map(s => `<button data-size="${s}" class="${s === size ? 'on' : ''}">${s.replace('x', '×')}</button>`).join('')}</div>` +
-    (t.github ? '' : '<hr><button data-m="edit">Edit…</button>');
+  m.innerHTML = item('Open', 'main') + '<hr>' + sub('Resize', resize) + sub('Customize', custom) + (more.length ? sub('More', more.join('')) : '') +
+    (t.github ? '' : '<hr>' + item('Edit…', 'edit') + item('Remove from AppLauncher', 'remove', 'danger'));
   document.body.appendChild(m);
   const w = m.offsetWidth, h = m.offsetHeight;
-  m.style.left = Math.min(e.clientX, innerWidth - w - 8) + 'px';
-  m.style.top = Math.min(e.clientY, innerHeight - h - 8) + 'px';
+  const left = Math.min(e.clientX, innerWidth - w - 8), top = Math.min(e.clientY, innerHeight - h - 8);
+  m.style.left = left + 'px'; m.style.top = top + 'px';
+  const flipSubs = left + w + 240 > innerWidth;
+  $$('.sub', m).forEach(s => s.classList.toggle('left', flipSubs));
   el.classList.add('hot');
-  m.addEventListener('click', ev => {
+  // submenus open on hover, like a desktop menu
+  for (const s of $$('[data-sub]', m)) {
+    s.addEventListener('mouseenter', () => { $$('[data-sub]', m).forEach(x => x.classList.toggle('open', x === s)); const sm = $('.sub', s); const r = sm.getBoundingClientRect(); if (r.bottom > innerHeight - 8) sm.style.top = (innerHeight - 8 - r.bottom - 7) + 'px'; });
+    s.addEventListener('click', ev => { if (ev.target === s) s.classList.toggle('open'); });
+  }
+  m.addEventListener('mouseover', ev => { const mi = ev.target.closest('.mi'); if (mi && !mi.closest('.sub') && !mi.hasAttribute('data-sub')) $$('[data-sub]', m).forEach(x => x.classList.remove('open')); });
+  $('[data-colorpick]', m).addEventListener('input', ev => { setColor(t.id, ev.target.value); });
+  $('[data-colorpick]', m).addEventListener('change', () => closeMenu());
+  m.addEventListener('click', async ev => {
     const b = ev.target.closest('button');
     if (!b) return;
     ev.stopPropagation();
+    if (b.dataset.size) { closeMenu(); setSize(t.id, b.dataset.size); return; }
+    if (b.dataset.color !== undefined) { closeMenu(); setColor(t.id, b.dataset.color); return; }
+    const a = b.dataset.m;
     closeMenu();
-    if (b.dataset.size) setSize(t.id, b.dataset.size);
-    else if (b.dataset.m === 'edit') openEditor(t.id);
-    else if (b.dataset.m === 'start') startContainer(t);
-    else launch(t.id, b.dataset.m);
+    if (!a) return;
+    if (a === 'edit') openEditor(t.id);
+    else if (a === 'start') startContainer(t);
+    else if (a === 'remove') removeTile(t.id);
+    else if (a.startsWith('pick-')) chooseImage(t.id, a.slice(5));
+    else if (a.startsWith('reset-')) { try { state.icons = (await api('/api/icon/reset', { id: t.id, kind: a.slice(6) })).icons; render(); startBillboardIfNeeded(); } catch (err) { toast(err.message); } }
+    else if (a === 'capture' || a === 'fetch-icon') {
+      try {
+        await api('/api/icon/fetch', { id: t.id, force: true, thumbs: a === 'capture' });
+        toast(a === 'capture' ? `Capturing ${t.name}…` : `Looking for ${t.name}'s icon…`);
+        setTimeout(reloadIcons, 5000); setTimeout(reloadIcons, 15000);
+      } catch (err) { toast(err.message); }
+    }
+    else launch(t.id, a);
   });
 });
 window.addEventListener('blur', closeMenu);
 window.addEventListener('scroll', closeMenu, { passive: true });
+function startBillboardIfNeeded() { if (state.look.billboard !== 'off') startBillboard(); }
+
+// images from the menu: a hidden file input, aimed at one tile and one kind
+let pickTarget = null;
+function chooseImage(id, kind) { pickTarget = { id, kind }; $('#filePick').click(); }
+$('#filePick').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f || !pickTarget) return;
+  const { id, kind } = pickTarget; pickTarget = null;
+  try {
+    if (id === null) { await saveTile(); await upload(editing, kind, f); paintDrops(); }
+    else await upload(id, kind, f);
+    if (dlg.open) paintDrops();
+    render(); startBillboardIfNeeded();
+  } catch (err) { toast(err.message, null, null, 5000); }
+});
+async function removeTile(id) {
+  const t = state.tiles.find(x => x.id === id);
+  if (!t || !confirm(`Remove "${t.name}" from AppLauncher? Its icon and images go too. The app itself is not touched.`)) return;
+  try { await api('/api/tile/delete', { id }); state.tiles = state.tiles.filter(x => x.id !== id); if ($('#tileDlg').open) $('#tileDlg').close(); render(); }
+  catch (err) { toast(err.message, null, null, 5000); }
+}
 
 // ---------------------------------------------------------------- sections
 async function sectionAction(id, what) {
@@ -453,13 +599,14 @@ function openEditor(id, section) {
   dlg.showModal();
   form.name.focus();
 }
+const DROP_TEXT = { icon: 'Icon', rest: 'Image at rest', thumb: 'Hover background' };
 function paintDrops() {
-  for (const [el, key] of [[$('#iconDrop'), editing], [$('#thumbDrop'), editing && editing + '.thumb']]) {
-    const f = key && state.icons[key];
-    el.classList.toggle('has', !!f);
-    el.style.backgroundImage = f ? `url('/icons/${f}')` : '';
-    el.querySelector('span').textContent = el.dataset.kind === 'icon' ? (f ? 'Icon' : 'Icon: drop an image') : (f ? 'Thumbnail, shown on hover' : 'Thumbnail, shown on hover: drop an image');
-    $$('button', el).forEach(b => (b.disabled = !editing));
+  for (const el of $$('.drop', form)) {
+    const kind = el.dataset.kind;
+    const u = editing && img(editing + (kind === 'icon' ? '' : '.' + kind));
+    el.classList.toggle('has', !!u);
+    el.style.backgroundImage = u ? `url('${u}')` : '';
+    el.querySelector('span').textContent = u ? DROP_TEXT[kind] : DROP_TEXT[kind] + ': drop an image';
   }
 }
 async function saveTile() {
@@ -479,64 +626,119 @@ form.addEventListener('submit', async e => {
   catch (err) { $('#tileErr').textContent = err.message; }
 });
 $('#tileCancel').onclick = () => dlg.close();
-$('#tileDelete').onclick = async () => {
-  const t = state.tiles.find(x => x.id === editing);
-  if (!t || !confirm(`Delete the tile "${t.name}"? Its icon and thumbnail go too. The app itself is not touched.`)) return;
-  try { await api('/api/tile/delete', { id: t.id }); state.tiles = state.tiles.filter(x => x.id !== t.id); dlg.close(); render(); }
-  catch (err) { $('#tileErr').textContent = err.message; }
-};
+$('#tileDelete').onclick = () => removeTile(editing);
 for (const b of $$('[data-pick]')) b.onclick = async () => {
   try { const r = await api('/api/pick', { kind: b.dataset.pick }); if (r.path) form[b.dataset.for].value = r.path; }
   catch (err) { $('#tileErr').textContent = err.message; }
 };
-
-// images: drop, choose, fetch from the site, remove
-let pickKind = 'icon';
-for (const drop of $$('.drop')) {
+for (const drop of $$('.drop', form)) {
+  const kind = drop.dataset.kind;
   drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
   drop.addEventListener('drop', async e => {
-    e.preventDefault(); drop.classList.remove('over');
+    e.preventDefault(); e.stopPropagation(); drop.classList.remove('over');
     const f = e.dataTransfer.files[0];
-    if (f) await setImage(drop.dataset.kind, f);
+    if (!f) return;
+    try { if (!editing) await saveTile(); await upload(editing, kind, f); paintDrops(); render(); }
+    catch (err) { $('#tileErr').textContent = err.message; }
   });
   drop.addEventListener('click', async e => {
     const b = e.target.closest('[data-img]');
     if (!b) return;
     e.preventDefault();
-    const kind = drop.dataset.kind;
-    if (b.dataset.img === 'choose') { pickKind = kind; $('#filePick').click(); }
-    if (b.dataset.img === 'reset') { try { const r = await api('/api/icon/reset', { id: editing, kind }); state.icons = r.icons; paintDrops(); render(); } catch (err) { $('#tileErr').textContent = err.message; } }
+    if (b.dataset.img === 'choose') { pickTarget = { id: editing, kind }; $('#filePick').click(); }
+    if (b.dataset.img === 'reset' && editing) { try { state.icons = (await api('/api/icon/reset', { id: editing, kind })).icons; paintDrops(); render(); } catch (err) { $('#tileErr').textContent = err.message; } }
     if (b.dataset.img === 'fetch') {
       try {
         await saveTile();
         await api('/api/icon/fetch', { id: editing, force: true, thumbs: kind === 'thumb' });
         $('#tileErr').textContent = kind === 'thumb' ? 'Capturing the page in the background. It shows up in a few seconds.' : 'Looking for the site icon in the background.';
-        setTimeout(reloadIcons, 4000); setTimeout(reloadIcons, 12000);
+        setTimeout(reloadIcons, 5000); setTimeout(reloadIcons, 15000);
       } catch (err) { $('#tileErr').textContent = err.message; }
     }
   });
 }
-$('#filePick').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (f) await setImage(pickKind, f); });
-async function setImage(kind, file) {
-  try {
-    if (!editing) await saveTile();
-    await upload(editing, kind, file);
-    paintDrops(); render();
-  } catch (err) { $('#tileErr').textContent = err.message; }
-}
 async function reloadIcons() { try { const d = await api('/api/data'); state.icons = d.icons || {}; if (dlg.open) paintDrops(); render(); } catch { } }
 
-// images dropped straight onto a tile become its thumbnail
+// images dropped straight onto a tile become its hover background
 document.addEventListener('dragover', e => { if (e.target.closest('.tile') && e.dataTransfer.types.includes('Files')) e.preventDefault(); });
 document.addEventListener('drop', async e => {
   const el = e.target.closest('.tile');
   if (!el || !e.dataTransfer.files.length) return;
   e.preventDefault();
   const t = findTile(el.dataset.id);
-  if (!t || t.github) return;
-  try { await upload(t.id, 'thumb', e.dataTransfer.files[0]); render(); toast(`New thumbnail for ${t.name}`); }
+  if (!t) return;
+  try { await upload(t.id, 'thumb', e.dataTransfer.files[0]); render(); toast(`New hover background for ${t.name}`); }
   catch (err) { toast(err.message, null, null, 5000); }
 });
 
-load().catch(e => { $('#sections').innerHTML = `<div class="empty">Could not reach the AppLauncher server: ${esc(e.message)}</div>`; });
+// ---------------------------------------------------------------- settings drawer
+function openSettings(open) {
+  $('#settings').classList.toggle('open', open);
+  $('#settings').setAttribute('aria-hidden', String(!open));
+  $('#setScrim').classList.toggle('open', open);
+  if (open) { paintSettings(); paintCredits(); $('#greetText').value = (state.config.greetings || []).join('\n'); countGreetings(); }
+}
+$('#setBtn').onclick = () => openSettings(true);
+$('#setClose').onclick = () => openSettings(false);
+$('#setScrim').onclick = () => openSettings(false);
+$('#setTabs').addEventListener('click', e => {
+  const b = e.target.closest('[data-tab]');
+  if (!b) return;
+  $$('#setTabs button').forEach(x => x.classList.toggle('on', x === b));
+  $$('.set').forEach(s => s.classList.toggle('on', s.dataset.set === b.dataset.tab));
+});
+function paintSettings() {
+  for (const seg of $$('.settings .seg[data-key]')) for (const b of $$('button', seg)) b.classList.toggle('on', String(state.look[seg.dataset.key]) === b.dataset.v);
+  for (const r of $$('.settings input[type=range][data-key]')) { r.value = state.look[r.dataset.key]; r.nextElementSibling.value = r.value + (r.dataset.key.startsWith('bbH') || r.dataset.key === 'bbOpacity' ? '%' : 'px'); }
+  for (const c of $$('.settings input[type=checkbox][data-key]')) c.checked = !!state.look[c.dataset.key];
+  $('#startupToggle').checked = state.startup;
+}
+$('#settings').addEventListener('click', e => {
+  const b = e.target.closest('.seg[data-key] button');
+  if (b) setLook(b.parentElement.dataset.key, b.dataset.v);
+});
+$('#settings').addEventListener('input', e => {
+  const k = e.target.dataset.key;
+  if (!k) return;
+  if (e.target.type === 'range') setLook(k, Number(e.target.value));
+  if (e.target.type === 'checkbox') setLook(k, e.target.checked);
+});
+$('#startupToggle').addEventListener('change', async e => {
+  try { const r = await api('/api/settings', { openAtLogon: e.target.checked }); state.startup = r.startup; toast(r.startup ? 'AppLauncher opens when you log in.' : 'AppLauncher no longer opens at logon.'); }
+  catch (err) { toast(err.message); e.target.checked = !e.target.checked; }
+});
+$('#openData').onclick = () => api('/api/open-data', {}).catch(e => toast(e.message));
+$('#ghRefresh').onclick = () => { toast('Fetching repos…'); loadRepos(true); };
+$('#recapture').onclick = async () => {
+  if (!confirm('Take a new screenshot of every tile that has a page? This replaces the current hover backgrounds and takes a few minutes in the background.')) return;
+  try { await api('/api/icon/fetch', { force: true, thumbs: true }); toast('Recapturing in the background. Reopen AppLauncher in a few minutes.', null, null, 6000); }
+  catch (e) { toast(e.message); }
+};
+$('#bbUpload').onclick = () => { pickTarget = { id: '_billboard', kind: 'icon' }; $('#filePick').click(); setLook('billboard', 'custom'); };
+$('#bbReset').onclick = async () => { try { state.icons = (await api('/api/icon/reset', { id: '_billboard', kind: 'icon' })).icons; startBillboard(); } catch (e) { toast(e.message); } };
+function countGreetings() { const n = $('#greetText').value.split('\n').filter(s => s.trim()).length; $('#greetCount').textContent = `${n} greeting${n === 1 ? '' : 's'}, one per line, picked at random`; }
+$('#greetText').addEventListener('input', countGreetings);
+$('#greetSave').onclick = async () => {
+  const greetings = $('#greetText').value.split('\n').map(s => s.trim()).filter(Boolean);
+  try { const r = await api('/api/settings', { greetings }); state.config.greetings = r.config.greetings; greet(); toast('Greetings saved.'); }
+  catch (e) { toast(e.message); }
+};
+$('#greetTry').onclick = () => greet();
+
+function safeLink(u) { return /^(https:\/\/|mailto:)/.test(u || '') ? u : null; }
+function paintCredits() {
+  const a = state.about || {};
+  const links = [['website', 'Website'], ['repo', 'GitHub'], ['feedback', 'Send feedback']]
+    .map(([k, l]) => safeLink(a[k]) ? `<a href="${esc(a[k])}" target="_blank" rel="noopener noreferrer">${l} ↗</a>` : '').join('');
+  const built = (a.builtWith || []).map(b => `<li>${safeLink(b.url) ? `<a href="${esc(b.url)}" target="_blank" rel="noopener noreferrer">${esc(b.name)}</a>` : esc(b.name)}<span>${esc(b.what)}</span></li>`).join('');
+  $('#credits').innerHTML = `
+    <div class="credit"><span class="eyebrow">Made by</span>
+      <p class="credit-name">${esc(a.name || 'You')}</p><span class="credit-role">${esc(a.role || '')}${a.role ? ' · ' : ''}AppLauncher</span>
+      ${a.bio ? `<p class="credit-bio">${esc(a.bio)}</p>` : ''}<div class="credit-links">${links}</div></div>
+    <div class="credit"><span class="eyebrow">Built with ❤️</span><ul class="built">${built}</ul></div>
+    <div class="version">AppLauncher ${esc(state.version || '')} · ${esc(a.license || 'MIT')} license · your data never leaves this PC</div>`;
+}
+
+load().then(() => api('/api/ping').then(p => (state.version = p.version)))
+  .catch(e => { $('#sections').innerHTML = `<div class="empty">Could not reach the AppLauncher server: ${esc(e.message)}</div>`; });

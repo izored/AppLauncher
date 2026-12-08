@@ -18,3 +18,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - 🔎 **Search** with `/` or `Ctrl+K`, `Enter` opens the first match.
 - 🔒 **Data kept apart from the program** (`%LOCALAPPDATA%\AppLauncher`, `data-path.txt` or `APPLAUNCHER_DATA`), daily backups, and a pre-commit privacy check.
 - 🪟 **One app window**, Desktop, Start menu and Startup shortcuts.
+- 📐 **Six tile sizes**: 1x1, 2x1, 1x2, 2x2, 3x2 and a 4x2 banner.
+- 🖱️ **Right-click menu** with Resize, Customize and More submenus, size previews and a colour picker.
+- 🎨 **Per-tile colour, image at rest and hover background.** Text switches between white and black to stay readable on the colour.
+- 🎬 **Billboard**: an image behind the greeting that fades into the page. Random, follows hover, or your own picture.
+- 🌗 **Light and dark mode** that follow Windows, or a fixed choice.
+- ⚙️ **Settings drawer** with live Look, Billboard, Greetings and General tabs, open at logon, recapture all thumbnails.
+- 🙏 **Credits** in Settings, read from `www/brand/about.json`.
+- 🔍 **Loupe search** that opens smoothly on hover.
+- 📸 **README screenshots** made from demo tiles.

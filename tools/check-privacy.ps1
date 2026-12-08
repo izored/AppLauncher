@@ -7,6 +7,7 @@
 #   - your data files (config.json, tiles.json, layout.json, github.json, icons/, data-path.txt)
 #   - full paths into a user folder or onto a second drive (C:\Users\<you>\..., D:\...)
 #   - e-mail addresses (example.com and noreply addresses are fine)
+#   www/brand/about.json is the credits, public on purpose: only the path rules apply to it
 #   - anything matching a line of privacy-patterns.txt in YOUR data folder: one regular
 #     expression per line, for your own names, domains and folders. That file stays on your
 #     disk, so the words you want kept out of the repo are never in the repo either.
@@ -37,8 +38,10 @@ try {
     $n = 0
     foreach ($line in ($text -split "`n")) {
       $n++
-      if ($line -match 'privacy-ok\s*$') { continue }
+      if ($line -match 'privacy-ok(\s*-->)?\s*$') { continue }   # a markdown line can hide the marker in a comment: <!-- privacy-ok -->
       foreach ($r in $rules) {
+        # the credits file names the author and a feedback address on purpose: only the path rules apply to it
+        if ($f -eq 'www/brand/about.json' -and $r.name -in @('your privacy-patterns.txt', 'e-mail address')) { continue }
         try { $m = [regex]::Match($line, $r.re) } catch { continue }
         if ($m.Success) { [void]$bad.Add(('{0}:{1}  {2}: {3}' -f $f, $n, $r.name, $m.Value)) }
       }

@@ -1,0 +1,16 @@
+{
+  "_about": "Who made AppLauncher, shown in Settings > Credits. A fork swaps these for its own. Links must start with https:// or mailto:.",
+  "name": "Reda Izo",
+  "role": "Creative Director",
+  "bio": "I build tools I want to use. AppLauncher keeps every app I made, every site I run and every repo I push one click away. On my machine.",
+  "website": "https://dev.izo.red",
+  "repo": "https://github.com/izored/AppLauncher",
+  "feedback": "mailto:dev@izo.red?subject=%5BAppLauncher%20Feedback%5D&body=Hi%20Reda%2C%0A%0A",
+  "license": "MIT",
+  "builtWith": [
+    { "name": "Windows PowerShell 5.1", "what": "the local server", "url": "https://learn.microsoft.com/powershell/" },
+    { "name": "Plain HTML, CSS and JavaScript", "what": "the page, no build step", "url": "https://developer.mozilla.org" },
+    { "name": "Game Hub", "what": "the same idea, for games", "url": "https://github.com/izored/gamehub" },
+    { "name": "Claude", "what": "pair programming", "url": "https://claude.ai" }
+  ]
+}
