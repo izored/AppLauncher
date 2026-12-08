@@ -1,0 +1,146 @@
+# Announces a release to the profile changelog (izored/izored CHANGELOG.json),
+# which feeds the Changelog tab on the website.
+#
+# Three ways in:
+#   - release: published   a release made by hand or with `gh` from a laptop.
+#                          This event does NOT fire for a release created by a
+#                          workflow using GITHUB_TOKEN.
+#   - workflow_call        a release made inside Actions: release.yml calls this
+#                          as a job after the release step (same run, same log).
+#   - workflow_dispatch    backfill a missed tag by hand:
+#                            gh workflow run notify-changelog.yml -f tag=v1.2.3
+#
+# Needs the CHANGELOG_TOKEN secret (classic PAT, repo scope). Secrets are
+# captured when a run is triggered: after adding or changing the secret,
+# start a fresh run, never "Re-run" an old one.
+name: Notify izored Changelog
+
+on:
+  release:
+    types: [published]
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+    secrets:
+      CHANGELOG_TOKEN:
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to announce (blank = the latest release)"
+        required: false
+        default: ""
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch to izored/izored
+        uses: actions/github-script@v7
+        env:
+          # Passed through the environment, never interpolated into the script.
+          TAG: ${{ inputs.tag || github.event.release.tag_name || '' }}
+        with:
+          github-token: ${{ secrets.CHANGELOG_TOKEN }}
+          script: |
+            const owner = context.repo.owner;
+            const repoName = context.repo.repo;
+
+            // Always read the release from the API, so every path announces
+            // the real name and body, never an empty event payload.
+            const tag = (process.env.TAG || '').trim();
+            const release = (tag
+              ? await github.rest.repos.getReleaseByTag({ owner, repo: repoName, tag })
+              : await github.rest.repos.getLatestRelease({ owner, repo: repoName })).data;
+            if (release.draft || release.prerelease) {
+              core.info(`Skipping ${release.tag_name}: draft or prerelease`);
+              return;
+            }
+            const version = release.tag_name;
+
+            // izored/izored renders the description with its own markdown
+            // subset: "## " section headers, "  • " rows, the leading term in
+            // backticks, then an em dash. Only this dispatched copy is
+            // rewritten; the GitHub release body stays as written.
+            const plain = (s) => s
+              .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+              .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+              .replace(/\*\*/g, '')
+              .replace(/(^|[^\w*])\*([^*\n]+)\*(?=[^\w*]|$)/g, '$1$2');
+            const toRow = (body) => {
+              const text = body.replace(/^[^\p{L}\p{N}`*\[]+/u, '');
+              let term, rest;
+              const bold = text.match(/^\*\*(.+?)\*\*\s*([\s\S]*)$/);
+              if (bold) { term = bold[1]; rest = bold[2]; }
+              else {
+                // No bold lead-in: take a short opening phrase as the term
+                // (up to ":" or a full stop). A whole sentence in backticks
+                // reads as code, so a long or unsplittable row stays plain.
+                const split = text.match(/^(.+?[.:!?])\s+([\s\S]*)$/);
+                const short = split && split[1].trim().split(/\s+/).length <= 6;
+                if (!short) return '  • ' + plain(text).trim();
+                term = split[1]; rest = split[2];
+              }
+              term = plain(term).replace(/`/g, '').replace(/[.:!?,]+\s*$/, '').trim();
+              rest = plain(rest).trim()
+                .replace(/^[—–]\s*/, '')
+                .replace(/^[-:,](\s+|$)/, '')
+                .trim();
+              return rest ? '  • `' + term + '` — ' + rest : '  • `' + term + '`';
+            };
+            const toProfileFormat = (section) => {
+              const out = [];
+              let inDetails = false;
+              for (const raw of section.replace(/\r\n?/g, '\n').split('\n')) {
+                const line = raw.trim();
+                // Technical <details> blocks stay on the release page only.
+                if (/^<details/i.test(line)) { inDetails = true; continue; }
+                if (inDetails) { if (/<\/details>/i.test(line)) inDetails = false; continue; }
+                if (!line) { out.push(''); continue; }
+                // Images, checksums and HTML-only lines mean nothing in the feed.
+                if (/^!\[/.test(line)) continue;
+                if (/SHA-256/i.test(line)) continue;
+                if (/^<[^>]+>$/.test(line)) continue;
+                if (/^-{3,}$/.test(line)) continue;
+                if (/^#{1,6}\s*\[?v?\d+\.\d+\.\d+\]?/.test(line)) continue;
+                const heading = line.match(/^#{2,6}\s+(.*)$/);
+                if (heading) {
+                  out.push('## ' + plain(heading[1]).replace(/^[^\p{L}\p{N}]+/u, '').trim());
+                  continue;
+                }
+                const bullet = line.match(/^[-*+]\s+(.*)$/);
+                if (bullet) { out.push(toRow(bullet[1])); continue; }
+                out.push(plain(line.replace(/^>\s?/, '')));
+              }
+              return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+            };
+
+            // client_payload is capped around 64KB. Convert first, then cut
+            // at a line boundary and link the full notes.
+            const MAX_DESC = 55000;
+            let description = toProfileFormat(release.body || '') || `${version} released`;
+            if (description.length > MAX_DESC) {
+              const cut = description.lastIndexOf('\n', MAX_DESC);
+              description = description.slice(0, cut > 0 ? cut : MAX_DESC)
+                + `\n\nTruncated. Full notes: https://github.com/${owner}/${repoName}/releases/tag/${version}`;
+            }
+
+            await github.rest.repos.createDispatchEvent({
+              owner: 'izored',
+              repo: 'izored',
+              event_type: 'release-published',
+              client_payload: {
+                repo: repoName,
+                version,
+                title: release.name || version,
+                description,
+                date: (release.published_at || new Date().toISOString()).split('T')[0],
+                type: 'launch',
+                emoji: '🚀',
+                projectUrl: `https://github.com/${owner}/${repoName}`,
+                releaseUrl: release.html_url,
+              },
+            });
+            core.info(`Announced ${version} (${description.length} chars) to izored/izored`);
