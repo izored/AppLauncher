@@ -426,6 +426,7 @@ document.addEventListener('click', async e => {
   closeMenu();
 });
 document.addEventListener('keydown', e => {
+  if ($('#askDlg').open) return;
   const typing = e.target.matches('input, select, textarea');
   if ((e.key === '/' && !typing) || (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey))) { e.preventDefault(); $('#q').focus(); $('#q').select(); return; }
   if (e.key === 'Escape') { if ($('.menu')) { closeMenu(); return; } if ($('#settings').classList.contains('open')) { openSettings(false); return; } if (state.edit && !typing) { state.edit = false; render(); } }
@@ -449,10 +450,12 @@ function item(label, act, extra = '') { return `<button class="mi ${extra}" data
 function sub(label, inner) { return `<div class="mi" data-sub>${label}<span class="k">›</span><div class="menu sub">${inner}</div></div>`; }
 
 document.addEventListener('contextmenu', e => {
-  const el = e.target.closest('.tile');
-  if (!el || e.target.closest('.settings, dialog')) return;
   e.preventDefault();
   closeMenu();
+  const field = e.target.closest('input:not([type=range]):not([type=checkbox]), textarea');
+  if (field) { editMenu(field, e.clientX, e.clientY); return; }
+  const el = e.target.closest('.tile');
+  if (!el || e.target.closest('.settings, dialog')) { if (!e.target.closest('.settings, dialog, .menu')) pageMenu(e.clientX, e.clientY); return; }
   const t = findTile(el.dataset.id);
   if (!t) return;
   const size = sizeOf(t);
@@ -466,7 +469,7 @@ document.addEventListener('contextmenu', e => {
   if (t.repo) more.push(item('Open on GitHub', 'repo'));
   const resize = SIZES.map(([s, n]) => `<button class="mi ${s === size ? 'check' : ''}" data-size="${s}">${sizeGlyph(s)}${n}<span class="k">${s.replace('x', '×')}</span></button>`).join('');
   const swatches = `<div class="label">Tile colour</div><div class="swatches">${COLORS.map(c => `<button data-color="${c}" class="${c === color ? 'on' : ''}" style="background:${c}" title="${c}"></button>`).join('')}
-      <label title="Pick any colour" style="background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red)"><input type="color" data-colorpick value="${color || '#3b3bd6'}"></label>
+      <button class="more" data-colormore title="Any colour"></button>
       <button class="none" data-color="" title="No colour"></button></div>`;
   const custom = swatches + '<hr>' +
     item('Image at rest…', 'pick-rest') + (hasRest ? item('Remove image at rest', 'reset-rest') : '') +
@@ -489,14 +492,13 @@ document.addEventListener('contextmenu', e => {
     s.addEventListener('click', ev => { if (ev.target === s) s.classList.toggle('open'); });
   }
   m.addEventListener('mouseover', ev => { const mi = ev.target.closest('.mi'); if (mi && !mi.closest('.sub') && !mi.hasAttribute('data-sub')) $$('[data-sub]', m).forEach(x => x.classList.remove('open')); });
-  $('[data-colorpick]', m).addEventListener('input', ev => { setColor(t.id, ev.target.value); });
-  $('[data-colorpick]', m).addEventListener('change', () => closeMenu());
   m.addEventListener('click', async ev => {
     const b = ev.target.closest('button');
     if (!b) return;
     ev.stopPropagation();
     if (b.dataset.size) { closeMenu(); setSize(t.id, b.dataset.size); return; }
     if (b.dataset.color !== undefined) { closeMenu(); setColor(t.id, b.dataset.color); return; }
+    if (b.hasAttribute('data-colormore')) { const r = m.getBoundingClientRect(); closeMenu(); colorPicker(color || '#3b3bd6', r.left, r.top, c => setColor(t.id, c)); return; }
     const a = b.dataset.m;
     closeMenu();
     if (!a) return;
@@ -535,7 +537,7 @@ $('#filePick').addEventListener('change', async e => {
 });
 async function removeTile(id) {
   const t = state.tiles.find(x => x.id === id);
-  if (!t || !confirm(`Remove "${t.name}" from AppLauncher? Its icon and images go too. The app itself is not touched.`)) return;
+  if (!t || !await ask({ title: `Remove ${t.name}?`, text: 'Its icon and images go too. The app itself is not touched.', ok: 'Remove', danger: true })) return;
   try { await api('/api/tile/delete', { id }); state.tiles = state.tiles.filter(x => x.id !== id); if ($('#tileDlg').open) $('#tileDlg').close(); render(); }
   catch (err) { toast(err.message, null, null, 5000); }
 }
@@ -554,27 +556,27 @@ async function sectionAction(id, what) {
       render(); saveLayout(); return;
     }
     if (what === 'rename') {
-      const name = prompt('Section name', s.name);
+      const name = await ask({ title: 'Rename section', input: s.name, ok: 'Rename' });
       if (!name) return;
       await api('/api/section/save', { id, name }); s.name = name; render(); return;
     }
     if (what === 'user') {
-      const user = prompt('GitHub user name', s.user || '');
+      const user = await ask({ title: 'GitHub user', text: 'Whose public repos to show. Yours include private ones when the GitHub CLI is signed in.', input: s.user || '', placeholder: 'user name', ok: 'Save' });
       if (!user) return;
       await api('/api/section/save', { id, name: s.name, user }); s.user = user; await loadRepos(true); return;
     }
     if (what === 'delete') {
-      if (!confirm(`Delete the section "${s.name}"? Only an empty section can be deleted.`)) return;
+      if (!await ask({ title: `Delete ${s.name}?`, text: 'Only an empty section can be deleted.', ok: 'Delete', danger: true })) return;
       await api('/api/section/delete', { id });
       state.sections = state.sections.filter(x => x.id !== id); render();
     }
   } catch (e) { toast(e.message, null, null, 5000); }
 }
 async function addSection(kind) {
-  const name = prompt(kind === 'github' ? 'Name for the GitHub section' : 'Section name', kind === 'github' ? 'GitHub' : '');
+  const name = await ask({ title: kind === 'github' ? 'New GitHub section' : 'New section', input: kind === 'github' ? 'GitHub' : '', placeholder: 'Section name', ok: 'Next' });
   if (!name) return;
   let user;
-  if (kind === 'github') { user = prompt('GitHub user name'); if (!user) return; }
+  if (kind === 'github') { user = await ask({ title: 'GitHub user', text: 'Whose repos to show.', input: '', placeholder: 'user name', ok: 'Add section' }); if (!user) return; }
   try { const r = await api('/api/section/save', { name, kind, user }); state.sections.push(r.section); render(); if (kind === 'github') loadRepos(true); }
   catch (e) { toast(e.message, null, null, 5000); }
 }
@@ -622,6 +624,7 @@ async function saveTile() {
 }
 form.addEventListener('submit', async e => {
   e.preventDefault();
+  if (!form.name.value.trim()) { $('#tileErr').textContent = 'Give the tile a name.'; form.name.focus(); return; }
   try { await saveTile(); dlg.close(); render(); refreshStatus(); }
   catch (err) { $('#tileErr').textContent = err.message; }
 });
@@ -711,7 +714,7 @@ $('#startupToggle').addEventListener('change', async e => {
 $('#openData').onclick = () => api('/api/open-data', {}).catch(e => toast(e.message));
 $('#ghRefresh').onclick = () => { toast('Fetching repos…'); loadRepos(true); };
 $('#recapture').onclick = async () => {
-  if (!confirm('Take a new screenshot of every tile that has a page? This replaces the current hover backgrounds and takes a few minutes in the background.')) return;
+  if (!await ask({ title: 'Recapture every tile?', text: 'Takes a new screenshot of every tile that has a page. It replaces the current hover backgrounds and runs for a few minutes in the background.', ok: 'Recapture' })) return;
   try { await api('/api/icon/fetch', { force: true, thumbs: true }); toast('Recapturing in the background. Reopen AppLauncher in a few minutes.', null, null, 6000); }
   catch (e) { toast(e.message); }
 };
@@ -742,3 +745,184 @@ function paintCredits() {
 
 load().then(() => api('/api/ping').then(p => (state.version = p.version)))
   .catch(e => { $('#sections').innerHTML = `<div class="empty">Could not reach the AppLauncher server: ${esc(e.message)}</div>`; });
+
+
+// ================================================================ in-app popups
+// Nothing the browser draws itself should ever show: no alert, confirm or prompt boxes, no browser
+// right-click menu, no native dropdown list, colour picker, tooltip, form bubble or autofill list.
+
+// ask(): a confirm box when there is no input, a prompt box when there is. Resolves true/false or the text.
+const askDlg = $('#askDlg');
+function ask({ title, text = '', input, placeholder = '', ok = 'OK', danger = false }) {
+  return new Promise(resolve => {
+    $('#askTitle').textContent = title;
+    $('#askText').textContent = text;
+    const field = $('#askInput');
+    const prompting = input !== undefined;
+    field.classList.toggle('hidden', !prompting);
+    field.value = prompting ? input : '';
+    field.placeholder = placeholder;
+    const okBtn = $('#askOk');
+    okBtn.textContent = ok;
+    okBtn.className = 'btn ' + (danger ? 'danger-fill' : 'dark');
+    let done = false;
+    const finish = v => { if (done) return; done = true; askDlg.close(); resolve(v); };
+    $('#askForm').onsubmit = e => { e.preventDefault(); finish(prompting ? (field.value.trim() || null) : true); };
+    $('#askCancel').onclick = () => finish(prompting ? null : false);
+    askDlg.oncancel = e => { e.preventDefault(); finish(prompting ? null : false); };
+    askDlg.showModal();
+    (prompting ? field : okBtn).focus();
+    if (prompting) field.select();
+  });
+}
+
+// a small menu at the pointer, made of [label, action, extra class] rows ('-' for a divider)
+function popMenu(rows, x, y, cls = '') {
+  closeMenu();
+  const m = document.createElement('div');
+  m.className = 'menu ' + cls;
+  m.innerHTML = rows.map((r, i) => r === '-' ? '<hr>' : `<button class="mi ${r[2] || ''}" data-i="${i}">${r[0]}${r[3] ? `<span class="k">${r[3]}</span>` : ''}</button>`).join('');
+  document.body.appendChild(m);
+  m.style.left = Math.max(8, Math.min(x, innerWidth - m.offsetWidth - 8)) + 'px';
+  m.style.top = Math.max(8, Math.min(y, innerHeight - m.offsetHeight - 8)) + 'px';
+  m.addEventListener('mousedown', ev => ev.preventDefault());   // keep focus in the field being edited
+  m.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-i]');
+    if (!b) return;
+    ev.stopPropagation();
+    closeMenu();
+    rows[b.dataset.i][1]();
+  });
+  return m;
+}
+
+// right-click on empty page
+function pageMenu(x, y) {
+  popMenu([
+    [state.edit ? 'Done editing' : 'Edit layout', () => { state.edit = !state.edit; render(); }, '', 'E'],
+    ['Search', () => { $('#q').focus(); }, '', '/'],
+    ['Settings', () => openSettings(true), '', ','],
+    '-',
+    ['New section', () => addSection('tiles')],
+    ['Check what is running', () => { refreshStatus(); refreshDocker(); toast('Checking…'); }],
+    ['Reload', () => location.reload(), '', 'Ctrl+R'],
+  ], x, y);
+}
+
+// right-click in a text field
+function editMenu(field, x, y) {
+  field.focus();
+  const sel = field.selectionStart !== field.selectionEnd;
+  const write = !field.readOnly && !field.disabled;
+  const insert = text => { field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end'); field.dispatchEvent(new Event('input', { bubbles: true })); };
+  popMenu([
+    ['Cut', () => { if (!sel || !write) return; navigator.clipboard.writeText(field.value.slice(field.selectionStart, field.selectionEnd)); insert(''); }, sel && write ? '' : 'off', 'Ctrl+X'],
+    ['Copy', () => { if (sel) navigator.clipboard.writeText(field.value.slice(field.selectionStart, field.selectionEnd)); }, sel ? '' : 'off', 'Ctrl+C'],
+    ['Paste', async () => { if (!write) return; try { insert(await navigator.clipboard.readText()); } catch { toast('Press Ctrl+V to paste here.'); } }, write ? '' : 'off', 'Ctrl+V'],
+    '-',
+    ['Select all', () => field.select(), '', 'Ctrl+A'],
+  ], x, y);
+}
+
+// dropdowns: keep the <select> (forms read its value), open our list instead of the browser's
+function openSelect(sel) {
+  const r = sel.getBoundingClientRect();
+  const opts = [...sel.options];
+  const m = popMenu(opts.map(o => [esc(o.text), () => { sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); sel.focus(); }, o.value === sel.value ? 'check' : '']), r.left, r.bottom + 4, 'select-menu');
+  m.style.minWidth = r.width + 'px';
+  if (r.bottom + 4 + m.offsetHeight > innerHeight - 8) m.style.top = Math.max(8, r.top - m.offsetHeight - 4) + 'px';
+  m.querySelector('.check')?.scrollIntoView({ block: 'nearest' });
+}
+document.addEventListener('mousedown', e => {
+  const sel = e.target.closest('select');
+  if (!sel || e.button !== 0) return;
+  e.preventDefault();
+  if ($('.select-menu')) { closeMenu(); return; }
+  sel.focus();
+  openSelect(sel);
+});
+document.addEventListener('keydown', e => {
+  if (e.target.tagName !== 'SELECT') return;
+  if (e.key === ' ' || e.key === 'Enter' || (e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) || e.key === 'F4') { e.preventDefault(); openSelect(e.target); }
+}, true);
+
+// colour picker: saturation and brightness square, hue strip, hex field
+function hexToHsv(hex) {
+  const n = parseInt(hex.slice(1), 16), r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+  let h = 0;
+  if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [(h * 60 + 360) % 360, max ? d / max : 0, max];
+}
+function hsvToHex(h, s, v) {
+  const f = k => { const x = (k + h / 60) % 6; return v - v * s * Math.max(0, Math.min(x, 4 - x, 1)); };
+  return '#' + [f(5), f(3), f(1)].map(x => Math.round(x * 255).toString(16).padStart(2, '0')).join('');
+}
+function colorPicker(start, x, y, onPick) {
+  closeMenu();
+  let [h, s, v] = hexToHsv(start);
+  const m = document.createElement('div');
+  m.className = 'menu picker';
+  m.innerHTML = `<div class="sv"><span class="knob"></span></div><div class="hue"><span class="knob"></span></div>
+    <div class="row2"><span class="chip"></span><input maxlength="7" spellcheck="false" autocomplete="off"><button class="btn dark">Use</button></div>`;
+  document.body.appendChild(m);
+  m.style.left = Math.max(8, Math.min(x, innerWidth - m.offsetWidth - 8)) + 'px';
+  m.style.top = Math.max(8, Math.min(y, innerHeight - m.offsetHeight - 8)) + 'px';
+  const sv = $('.sv', m), hue = $('.hue', m), hex = $('input', m), chip = $('.chip', m);
+  let live, timer;
+  const paint = (fromField) => {
+    sv.style.backgroundColor = `hsl(${h} 100% 50%)`;
+    $('.knob', sv).style.left = s * 100 + '%'; $('.knob', sv).style.top = (1 - v) * 100 + '%';
+    $('.knob', hue).style.left = h / 360 * 100 + '%';
+    live = hsvToHex(h, s, v);
+    chip.style.background = live;
+    if (!fromField) hex.value = live.toUpperCase();
+    clearTimeout(timer); timer = setTimeout(() => onPick(live), 120);   // preview on the tile as you drag
+  };
+  const dragOn = (el, fn) => el.addEventListener('pointerdown', e => {
+    el.setPointerCapture(e.pointerId);
+    const move = ev => { const r = el.getBoundingClientRect(); fn(Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height))); paint(); };
+    move(e);
+    el.onpointermove = move;
+    el.onpointerup = () => { el.onpointermove = null; };
+  });
+  dragOn(sv, (fx, fy) => { s = fx; v = 1 - fy; });
+  dragOn(hue, fx => { h = fx * 359.9; });
+  hex.addEventListener('input', () => { const t = hex.value.trim(); if (/^#?[0-9a-f]{6}$/i.test(t)) { [h, s, v] = hexToHsv('#' + t.replace('#', '')); paint(true); } });
+  hex.addEventListener('keydown', e => { if (e.key === 'Enter') { closeMenu(); } });
+  $('.btn', m).onclick = () => closeMenu();
+  m.addEventListener('click', e => e.stopPropagation());
+  paint();
+  hex.focus(); hex.select();
+}
+
+// tooltips: every title= becomes ours
+const tip = $('#tip');
+let tipEl = null, tipTimer;
+function hideTip() { clearTimeout(tipTimer); tip.classList.remove('on'); tipEl = null; }
+document.addEventListener('mouseover', e => {
+  const el = e.target.closest?.('[title], [data-tip]');
+  if (el && el.hasAttribute('title')) { el.dataset.tip = el.getAttribute('title'); el.removeAttribute('title'); }
+  if (el === tipEl) return;
+  hideTip();
+  if (!el || !el.dataset.tip || drag) return;
+  tipEl = el;
+  tipTimer = setTimeout(() => {
+    if (tipEl !== el || !document.contains(el)) return;
+    tip.textContent = el.dataset.tip;
+    const r = el.getBoundingClientRect();
+    tip.style.left = '0px'; tip.style.top = '0px';
+    const w = tip.offsetWidth, ht = tip.offsetHeight;
+    let top = r.bottom + 8;
+    if (top + ht > innerHeight - 8) top = r.top - ht - 8;
+    tip.style.left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8)) + 'px';
+    tip.style.top = top + 'px';
+    tip.classList.add('on');
+  }, 450);
+});
+document.addEventListener('pointerdown', hideTip, true);
+window.addEventListener('blur', hideTip);
+
+// no browser autofill lists on any field
+const noAutofill = root => $$('input, textarea', root).forEach(i => { if (!i.hasAttribute('autocomplete')) i.setAttribute('autocomplete', 'off'); });
+noAutofill(document);

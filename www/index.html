@@ -6,6 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>AppLauncher</title>
   <link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="brand/icon-256.png" sizes="256x256" type="image/png">
   <link rel="stylesheet" href="brand/brand.css">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -97,7 +98,7 @@
   </aside>
 
   <dialog id="tileDlg">
-    <form class="dlg" method="dialog" id="tileForm">
+    <form class="dlg" method="dialog" id="tileForm" novalidate autocomplete="off">
       <h3 id="tileDlgTitle">Tile</h3>
       <div class="form">
         <label>Name<input name="name" required maxlength="80"></label>
@@ -130,6 +131,15 @@
       </div>
     </form>
   </dialog>
+  <dialog id="askDlg" class="ask">
+    <form class="dlg" method="dialog" id="askForm" novalidate autocomplete="off">
+      <h3 id="askTitle"></h3>
+      <p id="askText"></p>
+      <input id="askInput" class="ask-input" spellcheck="false">
+      <div class="actions"><div class="grow"></div><button type="button" class="btn" id="askCancel">Cancel</button><button type="submit" class="btn dark" id="askOk">OK</button></div>
+    </form>
+  </dialog>
+  <div class="tip" id="tip" role="tooltip"></div>
   <input type="file" id="filePick" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,image/x-icon,.ico" class="hidden">
 
   <script src="app.js"></script>

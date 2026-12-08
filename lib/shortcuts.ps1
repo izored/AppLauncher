@@ -23,5 +23,10 @@ function New-LauncherShortcut([string]$Root, [string]$Path, [string]$Script, [st
   if (Test-Path -LiteralPath $ico) { $sc.IconLocation = "$ico,0" }
   $sc.Description = $Description
   $sc.Save()
+  # the same taskbar identity as the app window, so a pinned shortcut and the window are one button
+  if ($Script -eq 'open-launcher.ps1') {
+    . (Join-Path $Root 'lib\windows.ps1')
+    try { [AppLauncherIdentity]::SetShortcut($Path, $LauncherAppId) } catch { Write-Warning "Could not set the taskbar identity on ${Path}: $($_.Exception.Message)" }
+  }
   return $start.Method
 }

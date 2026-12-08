@@ -251,3 +251,44 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.25); backdrop-filter: blur(6px); 
 
 @media (max-width: 720px) { .wrap { padding: 16px 16px 60px; } .search:hover, .search:focus-within, .search.has-text { width: 180px; } .greeting { margin-top: 36px; } .images { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { :root { --fade: 1ms linear; --zoom: 1ms linear; } .search, .settings, .billboard .bb { transition: none; } }
+
+/* ---------- in-app replacements for the browser's own popups ---------- */
+/* confirm and prompt */
+dialog.ask { width: min(420px, 92vw); }
+.ask .dlg { padding: 22px 22px 18px; }
+.ask h3 { font-size: 19px; margin-bottom: 8px; }
+.ask p { margin: 0; color: var(--muted); line-height: 1.5; }
+.ask p:empty { display: none; }
+.ask .ask-input { width: 100%; height: 38px; margin-top: 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0 11px; color: var(--ink); background: var(--tile); font-size: 14px; }
+.ask .ask-input:focus { outline: 2px solid var(--ink); outline-offset: -1px; }
+.ask .actions { margin-top: 18px; }
+.btn.danger-fill { background: var(--danger); color: #fff; border-color: transparent; }
+
+/* tooltips */
+.tip { position: fixed; z-index: 4000; pointer-events: none; max-width: 260px; padding: 6px 10px; border-radius: 8px; background: var(--inverse); color: var(--on-inverse); font-size: 12px; line-height: 1.35; box-shadow: var(--shadow); opacity: 0; transform: translateY(3px); transition: opacity 120ms var(--ease), transform 120ms var(--ease); }
+.tip.on { opacity: 1; transform: none; }
+
+/* dropdowns: the select keeps its look, the list that opens is ours */
+.form select { appearance: none; -webkit-appearance: none; padding-right: 30px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 11px center; }
+.menu.select-menu { min-width: 0; max-height: 300px; overflow: auto; }
+
+/* colour picker */
+.picker { padding: 10px; width: 232px; }
+.picker .sv { position: relative; height: 140px; border-radius: var(--radius-sm); cursor: crosshair; touch-action: none;
+  background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent); }
+.picker .hue { position: relative; height: 14px; margin-top: 10px; border-radius: 99px; cursor: pointer; touch-action: none;
+  background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.picker .knob { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35); pointer-events: none; }
+.picker .hue .knob { top: 50%; }
+.picker .row2 { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+.picker .chip { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line); flex: none; }
+.picker input { flex: 1; min-width: 0; height: 30px; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0 8px; color: var(--ink); background: var(--tile); font: 13px var(--mono, ui-monospace, monospace); text-transform: uppercase; }
+.picker .btn { height: 30px; }
+.swatches .more { background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); }
+
+/* never let the browser drag a picture out of a tile */
+img { -webkit-user-drag: none; user-select: none; }
+
+.menu .mi.off { color: var(--faint); pointer-events: none; }

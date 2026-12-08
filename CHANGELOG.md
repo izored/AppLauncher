@@ -27,3 +27,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - 🙏 **Credits** in Settings, read from `www/brand/about.json`.
 - 🔍 **Loupe search** that opens smoothly on hover.
 - 📸 **README screenshots** made from demo tiles.
+- 🪪 **Its own taskbar identity.** The app window and the shortcuts share one AppUserModel ID, so pinning AppLauncher pins AppLauncher, not Chrome, with its own icon.
+- 💬 **In-app popups everywhere**: confirm and prompt boxes, right-click menus on the page and in text fields, dropdown lists, a colour picker, tooltips and form messages all use AppLauncher's own look instead of the browser's.
+
+### 🐛 Fixed
+
+- 🔍 **Sharp icon.** The .ico now carries 11 sizes from 16 to 256 px, and the page offers a 256 px icon, so Windows never scales a small one up.

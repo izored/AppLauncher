@@ -22,7 +22,7 @@ if (-not (Test-Up)) {
 }
 
 $open = @(Get-LauncherWindows)
-if ($open.Count) { [AppLauncherWindows]::BringToFront($open[0]); exit 0 }
+if ($open.Count) { Set-LauncherIdentity $Root; [AppLauncherWindows]::BringToFront($open[0]); exit 0 }
 
 $browser = $null
 foreach ($exe in 'chrome.exe', 'msedge.exe') {
@@ -38,5 +38,7 @@ $h = if ($cfg.window -and $cfg.window.height) { [int]$cfg.window.height } else {
 if ($browser) {
   Start-Process -FilePath $browser -ArgumentList "--app=$url", "--window-size=$w,$h"
   for ($i = 0; $i -lt 40 -and -not (Get-LauncherWindows).Count; $i++) { Start-Sleep -Milliseconds 250 }
+  # Chrome sets its own icon from the favicon as the page loads, so stamp ours a few times
+  foreach ($wait in 0, 800, 2500) { Start-Sleep -Milliseconds $wait; Set-LauncherIdentity $Root }
 }
 else { Start-Process $url }

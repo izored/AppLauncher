@@ -33,7 +33,8 @@ function New-Png([int]$s) {
   return , $ms.ToArray()
 }
 function New-Ico([string]$Path) {
-  $sizes = 256, 64, 48, 32, 16
+  # every size Windows asks for, from 100% to 300% display scale, so it is never scaled up
+  $sizes = 256, 128, 96, 72, 64, 48, 40, 32, 24, 20, 16
   $frames = foreach ($sz in $sizes) { , (New-Png $sz) }
   $ico = New-Object IO.MemoryStream; $w = New-Object IO.BinaryWriter $ico
   $w.Write([uint16]0); $w.Write([uint16]1); $w.Write([uint16]$sizes.Count)
@@ -49,7 +50,9 @@ function New-Ico([string]$Path) {
   [IO.File]::WriteAllBytes($Path, $ico.ToArray())
 }
 $icoPath = Join-Path $Root 'www\brand\icon.ico'
-if (-not (Test-Path -LiteralPath $icoPath)) { New-Ico $icoPath; Write-Host "Drew the icon: $icoPath" }
+New-Ico $icoPath; Write-Host "Drew the icon: $icoPath"
+# a large PNG for the page itself, so Chrome has a sharp icon too
+[IO.File]::WriteAllBytes((Join-Path $Root 'www\brand\icon-256.png'), (New-Png 256))
 
 . (Join-Path $Root 'lib\shortcuts.ps1')
 $desc = 'Open AppLauncher: your apps, sites and repos in one place'
