@@ -20,6 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - 1️⃣ **One logo.** The page's own logo only shows when the page draws the title bar, so the window never shows two.
 - 🖱️ **Scrollbar** is thin and follows the theme instead of the default grey one.
 
+---
+
 ## [0.2.0] - 2026-12-08
 
 ### ✨ Added
