@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+---
+
+## [0.2.0] - 2026-12-08
+
 ### ✨ Added
 
 - 🍱 **Bento grid launcher.** Tiles in 1x1, 2x1 and 2x2, packed densely, on a light page with a big greeting that changes every launch.
