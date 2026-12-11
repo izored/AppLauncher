@@ -99,14 +99,41 @@ function applyLook() {
   b.classList.toggle('hide-greeting', !L.showGreeting);
   b.classList.toggle('hide-chips', !L.showChips);
 }
-let lookTimer;
+// Changes preview at once; they are written to config.json only when Save is pressed.
 function setLook(key, value) {
   state.look[key] = value;
   applyLook();
   if (key === 'billboard') startBillboard();
   paintSettings();
-  clearTimeout(lookTimer);
-  lookTimer = setTimeout(() => api('/api/settings', { appearance: state.look }).catch(e => toast(e.message)), 300);
+}
+const greetLines = () => $('#greetText').value.split('\n').map(s => s.trim()).filter(Boolean);
+function settingsDirty() {
+  const saved = { ...DEFAULT_LOOK, ...(state.config.appearance || {}) };
+  if (Object.keys(state.look).some(k => state.look[k] !== saved[k])) return true;
+  return greetLines().join('\n') !== (state.config.greetings || []).join('\n');
+}
+function paintSaveBar() {
+  const dirty = settingsDirty();
+  $('#setState').textContent = dirty ? 'unsaved' : 'saved';
+  $('#setState').classList.toggle('dirty', dirty);
+  $('#setSave').disabled = !dirty;
+  $('#setDiscard').disabled = !dirty;
+}
+async function saveSettings() {
+  try {
+    const r = await api('/api/settings', { appearance: state.look, greetings: greetLines() });
+    state.config.appearance = r.config.appearance; state.config.greetings = r.config.greetings;
+    state.look = { ...DEFAULT_LOOK, ...(state.config.appearance || {}) };
+    applyLook(); paintSettings(); greet(); toast('Settings saved.');
+    return true;
+  } catch (e) { toast(e.message); return false; }
+}
+function discardSettings() {
+  const bb = state.look.billboard;
+  state.look = { ...DEFAULT_LOOK, ...(state.config.appearance || {}) };
+  applyLook(); if (bb !== state.look.billboard) startBillboard();
+  $('#greetText').value = (state.config.greetings || []).join('\n'); countGreetings();
+  paintSettings();
 }
 
 // ---------------------------------------------------------------- billboard: an image behind the page that fades into it
@@ -677,7 +704,11 @@ document.addEventListener('drop', async e => {
 });
 
 // ---------------------------------------------------------------- settings drawer
-function openSettings(open) {
+async function openSettings(open) {
+  if (!open && $('#settings').classList.contains('open') && settingsDirty()) {
+    const save = await ask({ title: 'Save your changes?', text: 'Your settings have changes that are not saved yet.', ok: 'Save' });
+    if (save) { if (!(await saveSettings())) return; } else discardSettings();
+  }
   $('#settings').classList.toggle('open', open);
   $('#settings').setAttribute('aria-hidden', String(!open));
   $('#setScrim').classList.toggle('open', open);
@@ -697,6 +728,7 @@ function paintSettings() {
   for (const r of $$('.settings input[type=range][data-key]')) { r.value = state.look[r.dataset.key]; r.nextElementSibling.value = r.value + (r.dataset.key.startsWith('bbH') || r.dataset.key === 'bbOpacity' ? '%' : 'px'); }
   for (const c of $$('.settings input[type=checkbox][data-key]')) c.checked = !!state.look[c.dataset.key];
   $('#startupToggle').checked = state.startup;
+  paintSaveBar();
 }
 $('#settings').addEventListener('click', e => {
   const b = e.target.closest('.seg[data-key] button');
@@ -722,12 +754,9 @@ $('#recapture').onclick = async () => {
 $('#bbUpload').onclick = () => { pickTarget = { id: '_billboard', kind: 'icon' }; $('#filePick').click(); setLook('billboard', 'custom'); };
 $('#bbReset').onclick = async () => { try { state.icons = (await api('/api/icon/reset', { id: '_billboard', kind: 'icon' })).icons; startBillboard(); } catch (e) { toast(e.message); } };
 function countGreetings() { const n = $('#greetText').value.split('\n').filter(s => s.trim()).length; $('#greetCount').textContent = `${n} greeting${n === 1 ? '' : 's'}, one per line, picked at random`; }
-$('#greetText').addEventListener('input', countGreetings);
-$('#greetSave').onclick = async () => {
-  const greetings = $('#greetText').value.split('\n').map(s => s.trim()).filter(Boolean);
-  try { const r = await api('/api/settings', { greetings }); state.config.greetings = r.config.greetings; greet(); toast('Greetings saved.'); }
-  catch (e) { toast(e.message); }
-};
+$('#greetText').addEventListener('input', () => { countGreetings(); paintSaveBar(); });
+$('#setSave').onclick = saveSettings;
+$('#setDiscard').onclick = discardSettings;
 $('#greetTry').onclick = () => greet();
 
 function safeLink(u) { return /^(https:\/\/|mailto:)/.test(u || '') ? u : null; }

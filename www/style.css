@@ -203,6 +203,9 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.25); backdrop-filter: blur(6px); 
 .set-head b { font: 500 20px/1.2 var(--display); letter-spacing: -0.02em; }
 .live { font: var(--t-small) var(--mono); color: var(--up); border: 1px solid currentColor; border-radius: 99px; padding: 1px 7px; }
 .set-head .grow { flex: 1; }
+.live.dirty { color: var(--warn); }
+.set-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); }
+.set-foot .btn:disabled { opacity: 0.45; cursor: default; }
 .set-tabs { display: flex; gap: 4px; padding: 0 16px 10px; border-bottom: 1px solid var(--line); }
 .set-tabs button { height: 30px; padding: 0 12px; border-radius: 99px; border: 0; background: transparent; color: var(--muted); }
 .set-tabs button:hover { background: var(--hover); color: var(--ink); }
@@ -305,4 +308,6 @@ html { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 22%
   .drag-strip { position: fixed; z-index: 2500; left: env(titlebar-area-x, 0); top: 0; width: env(titlebar-area-width, 100%); height: env(titlebar-area-height, 32px); app-region: drag; -webkit-app-region: drag; }
   .bar { app-region: drag; -webkit-app-region: drag; padding-top: calc(env(titlebar-area-height, 32px) - 14px); }   /* our buttons sit below the window buttons */
   .bar button, .bar label, .bar input, .bar a { app-region: no-drag; -webkit-app-region: no-drag; }
+  /* the settings drawer opens below the window buttons, not under them */
+  .settings { top: calc(env(titlebar-area-height, 32px) + 8px); }
 }

@@ -8,6 +8,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.2.4] - 2026-12-11
+
+### ✨ Added
+
+- 💾 **Save button in Settings.** Changes still preview as you make them, but they are only kept when you press Save. Discard puts everything back, and closing with unsaved changes asks whether to save. Greetings save with the same button.
+
+### 🐛 Fixed
+
+- 🪟 **Settings under the title bar.** In the installed app the Settings panel now opens below the window buttons instead of sliding underneath them.
+
+---
+
 ## [0.2.3] - 2026-12-11
 
 ### ✨ Added

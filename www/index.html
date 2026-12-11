@@ -41,7 +41,7 @@
   <!-- settings drawer -->
   <div class="scrim-all" id="setScrim"></div>
   <aside class="settings" id="settings" aria-label="Settings" aria-hidden="true">
-    <div class="set-head"><b>Settings</b><span class="live">live</span><span class="grow"></span>
+    <div class="set-head"><b>Settings</b><span class="live" id="setState">saved</span><span class="grow"></span>
       <button class="btn icon-only" id="setClose" aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <nav class="set-tabs" id="setTabs">
       <button data-tab="look" class="on">Look</button><button data-tab="billboard">Billboard</button><button data-tab="greetings">Greetings</button><button data-tab="general">General</button><button data-tab="credits">Credits</button>
@@ -87,7 +87,7 @@
       <section class="set" data-set="greetings">
         <div class="set-row stack"><div class="set-label"><p>Greetings</p><span id="greetCount">One per line, picked at random</span></div>
           <textarea id="greetText" spellcheck="true"></textarea>
-          <span class="row"><button class="btn dark" id="greetSave">Save greetings</button><button class="btn" id="greetTry">Show another</button></span></div>
+          <span class="row"><button class="btn" id="greetTry">Show another</button></span></div>
       </section>
 
       <section class="set" data-set="general">
@@ -101,6 +101,7 @@
 
       <section class="set" data-set="credits" id="credits"></section>
     </div>
+    <div class="set-foot"><button class="btn" id="setDiscard">Discard</button><button class="btn dark" id="setSave">Save</button></div>
   </aside>
 
   <dialog id="tileDlg">

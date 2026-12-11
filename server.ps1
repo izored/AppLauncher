@@ -32,7 +32,7 @@ param([string]$Root = $PSScriptRoot)
 if ($env:PSModulePath -match '\\PowerShell\\7|\\Documents\\PowerShell\\') { $env:PSModulePath = (($env:PSModulePath -split ';') | Where-Object { $_ -and $_ -notmatch '\\PowerShell\\7|\\Documents\\PowerShell\\' }) -join ';' }
 
 $ErrorActionPreference = 'Stop'
-$Version = '0.2.3'
+$Version = '0.2.4'
 . (Join-Path $Root 'lib\paths.ps1')
 $Data       = Initialize-LauncherData $Root
 $cfgPath    = Join-Path $Data 'config.json'
