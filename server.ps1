@@ -12,7 +12,7 @@
                                runs only what tiles.json says for that id, never a path sent by the page
   POST /api/docker/start       { id }   docker start <the tile's container>. Nothing else: no compose, no recreate
   POST /api/layout             { sections: [ids], order: { section: [tile ids] }, sizes: { tile: 1x1|2x1|1x2|2x2|3x2|4x2 },
-                                 styles: { tile: { color: #rrggbb } } }
+                                 styles: { tile: { color: #rrggbb, label: text, layout: center|icon } } }
   POST /api/tile/save          { tile }  create or update one tile
   POST /api/tile/delete        { id }
   POST /api/section/save       { id?, name, kind?, user? }
@@ -32,7 +32,7 @@ param([string]$Root = $PSScriptRoot)
 if ($env:PSModulePath -match '\\PowerShell\\7|\\Documents\\PowerShell\\') { $env:PSModulePath = (($env:PSModulePath -split ';') | Where-Object { $_ -and $_ -notmatch '\\PowerShell\\7|\\Documents\\PowerShell\\' }) -join ';' }
 
 $ErrorActionPreference = 'Stop'
-$Version = '0.2.4'
+$Version = '0.2.5'
 . (Join-Path $Root 'lib\paths.ps1')
 $Data       = Initialize-LauncherData $Root
 $cfgPath    = Join-Path $Data 'config.json'
@@ -480,7 +480,16 @@ while ($listener.IsListening) {
         if ($body.order) { foreach ($p in $body.order.PSObject.Properties) { if ($known -contains $p.Name) { $lay.order[$p.Name] = @(@($p.Value) | Where-Object { $_ -match $idPattern }) } } }
         if ($body.sizes) { foreach ($p in $body.sizes.PSObject.Properties) { if ($p.Name -match $idPattern -and $sizes -contains $p.Value) { $lay.sizes[$p.Name] = $p.Value } } }
         # per-tile look: a colour for the tile at rest (#rrggbb), nothing else is kept
-        if ($body.styles) { foreach ($p in $body.styles.PSObject.Properties) { $c = [string](Get-Prop $p.Value 'color'); if ($p.Name -match $idPattern -and $c -match '^#[0-9a-fA-F]{6}$') { $lay.styles[$p.Name] = [ordered]@{ color = $c } } } }
+        if ($body.styles) {
+          foreach ($p in $body.styles.PSObject.Properties) {
+            if ($p.Name -notmatch $idPattern) { continue }
+            $s = [ordered]@{}
+            $c = [string](Get-Prop $p.Value 'color'); if ($c -match '^#[0-9a-fA-F]{6}$') { $s.color = $c }
+            $l = ([string](Get-Prop $p.Value 'label')).Trim(); if ($l) { $s.label = if ($l.Length -gt 60) { $l.Substring(0, 60) } else { $l } }
+            $y = [string](Get-Prop $p.Value 'layout'); if (@('center', 'icon') -contains $y) { $s.layout = $y }
+            if ($s.Count) { $lay.styles[$p.Name] = $s }
+          }
+        }
         Write-JsonFile $layoutPath $lay
         Send-Obj $ctx 200 ([ordered]@{ ok = $true })
       }

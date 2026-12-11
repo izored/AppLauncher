@@ -199,7 +199,8 @@ const GH_ICON = '<svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="tr
 function tileHtml(t) {
   const size = sizeOf(t);
   const icon = img(t.id), thumb = img(t.id + '.thumb'), rest = img(t.id + '.rest');
-  const color = state.layout.styles[t.id]?.color;
+  const style = state.layout.styles[t.id] || {};
+  const color = style.color, title = style.label || t.name, lay = style.layout || 'corner';
   let chip;
   if (icon) chip = `<img src="${esc(icon)}" alt="">`;
   else if (t.github) chip = GH_ICON;
@@ -212,16 +213,17 @@ function tileHtml(t) {
   else { const h = hue(t.name || t.id); layer = `<div class="thumb" style="background:linear-gradient(135deg,hsl(${h} 45% 42%),hsl(${(h + 50) % 360} 50% 22%))"></div>`; }
   const cls = ['tile', 's' + size];
   if (rest) cls.push('has-rest');
+  if (lay !== 'corner') cls.push('lay-' + lay);
   if (color) cls.push('colored', isDark(color) ? 'on-dark' : 'on-light');
   const st = state.status[t.id];
   const dot = t.github ? 'none' : (st || (t.url ? '' : 'none'));
   const dotTitle = { up: 'Running', stopped: 'Container stopped', '': 'Not answering' }[dot] || '';
   const tools = `<span class="edit-tools"><button data-act="size" title="Next size">${size.replace('x', '×')}</button>${t.github ? '' : '<button data-act="edit" title="Edit">✎</button>'}</span>`;
-  return `<div class="${cls.join(' ')}" data-id="${esc(t.id)}" tabindex="0" role="button" aria-label="${esc(t.name)}"${color ? ` style="background:${esc(color)}"` : ''}>
+  return `<div class="${cls.join(' ')}" data-id="${esc(t.id)}" tabindex="0" role="button" aria-label="${esc(title)}"${color ? ` style="background:${esc(color)}"` : ''}>
     ${rest ? `<div class="rest" style="background-image:url('${esc(rest)}')"></div>` : ''}${layer}<div class="shade"></div>
-    <div class="icon">${chip}</div>${t.tag && size !== '1x1' ? `<span class="tag">${esc(t.tag)}</span>` : ''}
+    <div class="icon">${chip}</div>${t.tag && size !== '1x1' && lay === 'corner' ? `<span class="tag">${esc(t.tag)}</span>` : ''}
     <span class="dot ${dot}" title="${dotTitle}"></span>${tools}
-    <div class="meta"><div class="title">${esc(t.name)}</div>${t.desc ? `<div class="desc">${esc(t.desc)}</div>` : ''}</div>
+    <div class="meta"><div class="title">${esc(title)}</div>${t.desc ? `<div class="desc">${esc(t.desc)}</div>` : ''}</div>
   </div>`;
 }
 
@@ -364,10 +366,15 @@ function setSize(id, size) {
   if (el) flip(el.parentElement, () => { el.classList.remove(...SIZE_IDS.map(s => 's' + s)); el.classList.add('s' + size); const b = $('[data-act="size"]', el); if (b) b.textContent = size.replace('x', '×'); });
   saveLayout();
 }
-function setColor(id, color) {
-  if (color) state.layout.styles[id] = { color }; else delete state.layout.styles[id];
+// per-tile look, Start11 style: colour, own name, and where the icon sits
+function setStyle(id, patch) {
+  const s = { ...(state.layout.styles[id] || {}), ...patch };
+  for (const k of Object.keys(s)) if (!s[k] || (k === 'layout' && s[k] === 'corner')) delete s[k];
+  if (Object.keys(s).length) state.layout.styles[id] = s; else delete state.layout.styles[id];
   render(); saveLayout();
 }
+const setColor = (id, color) => setStyle(id, { color });
+const LAYOUTS = [['corner', 'Icon in the corner'], ['center', 'Icon centred, name below'], ['icon', 'Icon only']];
 
 // FLIP: record where tiles are, change the DOM, then slide each tile from its old place to its new one
 function flip(grid, mutate) {
@@ -487,7 +494,8 @@ document.addEventListener('contextmenu', e => {
   const t = findTile(el.dataset.id);
   if (!t) return;
   const size = sizeOf(t);
-  const color = state.layout.styles[t.id]?.color || '';
+  const style = state.layout.styles[t.id] || {};
+  const color = style.color || '', lay = style.layout || 'corner';
   const hasRest = !!img(t.id + '.rest'), hasThumb = !!img(t.id + '.thumb'), hasIcon = !!img(t.id);
   const more = [];
   if (t.script && t.url) more.push(item('Open link only', 'url'));
@@ -499,7 +507,9 @@ document.addEventListener('contextmenu', e => {
   const swatches = `<div class="label">Tile colour</div><div class="swatches">${COLORS.map(c => `<button data-color="${c}" class="${c === color ? 'on' : ''}" style="background:${c}" title="${c}"></button>`).join('')}
       <button class="more" data-colormore title="Any colour"></button>
       <button class="none" data-color="" title="No colour"></button></div>`;
-  const custom = swatches + '<hr>' +
+  const layouts = LAYOUTS.map(([v, n]) => `<button class="mi ${v === lay ? 'check' : ''}" data-layout="${v}">${n}</button>`).join('');
+  const custom = '<div class="label">Layout</div>' + layouts + '<hr>' +
+    item('Rename tile…', 'rename') + (style.label ? item('Use the app\'s name', 'unname') : '') + '<hr>' + swatches + '<hr>' +
     item('Image at rest…', 'pick-rest') + (hasRest ? item('Remove image at rest', 'reset-rest') : '') +
     item('Hover background…', 'pick-thumb') + (t.github ? '' : item('Capture hover from site', 'capture')) + (hasThumb ? item('Remove hover background', 'reset-thumb') : '') + '<hr>' +
     item('Icon…', 'pick-icon') + (t.github ? '' : item('Find the site icon', 'fetch-icon')) + (hasIcon ? item('Remove icon', 'reset-icon') : '');
@@ -525,12 +535,15 @@ document.addEventListener('contextmenu', e => {
     if (!b) return;
     ev.stopPropagation();
     if (b.dataset.size) { closeMenu(); setSize(t.id, b.dataset.size); return; }
+    if (b.dataset.layout) { closeMenu(); setStyle(t.id, { layout: b.dataset.layout }); return; }
     if (b.dataset.color !== undefined) { closeMenu(); setColor(t.id, b.dataset.color); return; }
     if (b.hasAttribute('data-colormore')) { const r = m.getBoundingClientRect(); closeMenu(); colorPicker(color || '#3b3bd6', r.left, r.top, c => setColor(t.id, c)); return; }
     const a = b.dataset.m;
     closeMenu();
     if (!a) return;
     if (a === 'edit') openEditor(t.id);
+    else if (a === 'rename') { const v = await ask({ title: 'Rename tile', text: 'The text shown on this tile. The app itself keeps its name.', input: style.label || t.name, ok: 'Rename' }); if (v !== null) setStyle(t.id, { label: v === t.name ? '' : v.slice(0, 60) }); }
+    else if (a === 'unname') setStyle(t.id, { label: '' });
     else if (a === 'start') startContainer(t);
     else if (a === 'remove') removeTile(t.id);
     else if (a.startsWith('pick-')) chooseImage(t.id, a.slice(5));

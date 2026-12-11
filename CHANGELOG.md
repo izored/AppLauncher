@@ -8,6 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.2.5] - 2026-12-11
+
+### ✨ Added
+
+- 🧩 **Tile layouts, Start11 style.** Right-click a tile, Customize, Layout: keep the icon in the corner, centre a big icon with the name below, or show the icon only. Centred icons drop the chip so the app's own logo sits straight on the tile colour or image.
+- ✏️ **Rename tile.** Give any tile its own text from Customize. The app keeps its real name, and "Use the app's name" puts it back.
+
+---
+
 ## [0.2.4] - 2026-12-11
 
 ### ✨ Added

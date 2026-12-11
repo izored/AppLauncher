@@ -105,6 +105,13 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 .tile .icon img { width: 60%; height: 60%; object-fit: contain; }
 .tile .icon svg { width: 58%; height: 58%; }
 .tile.colored .icon, .tile.has-rest .icon, .tile:hover .icon, .tile.hot .icon { background: rgba(255, 255, 255, 0.92); color: #0a0a0a; }
+.tile.lay-center .icon, .tile.lay-icon .icon { top: 50%; left: 50%; width: calc(var(--icon, 45px) * 1.35); height: calc(var(--icon, 45px) * 1.35); transform: translate(-50%, -50%); background: transparent !important; color: inherit; font-size: calc(var(--icon, 45px) * 0.8); }
+.tile.lay-center .icon { top: calc(50% - 14px); }
+.tile.lay-center .icon img, .tile.lay-icon .icon img { width: 100%; height: 100%; }
+.tile.lay-center .icon svg, .tile.lay-icon .icon svg { width: 80%; height: 80%; }
+.tile.lay-icon .meta { display: none; }
+.tile.lay-icon:hover .icon, .tile.lay-center:hover .icon { opacity: 0; transition: opacity var(--fade); }
+.tile.lay-icon .icon, .tile.lay-center .icon { transition: opacity var(--fade); }
 .hover-off .tile:not(.colored):not(.has-rest):hover .icon { background: var(--chip); color: var(--ink); }
 
 .tile .dot { position: absolute; top: 14px; right: 14px; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.0); }
