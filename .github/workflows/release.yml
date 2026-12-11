@@ -1,0 +1,88 @@
+# Publishes a GitHub release from CHANGELOG.md, then announces it to the
+# website changelog through notify-changelog.yml.
+#
+# Two ways in:
+#   - push a tag            git tag v1.2.3 && git push origin v1.2.3
+#   - workflow_dispatch     gh workflow run release.yml -f tag=v1.2.3
+#                           (creates the tag on main if it does not exist)
+#
+# The notes are the "## [1.2.3]" section of CHANGELOG.md. If a release for the
+# tag already exists, nothing is created or announced again.
+#
+# A release made here with GITHUB_TOKEN does not fire "release: published",
+# so the announce job calls notify-changelog.yml directly.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to release, e.g. v1.2.3"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    outputs:
+      created: ${{ steps.publish.outputs.created }}
+      tag: ${{ steps.publish.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'push' && github.ref || 'main' }}
+
+      - name: Publish release from CHANGELOG.md
+        id: publish
+        uses: actions/github-script@v7
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        with:
+          script: |
+            const fs = require('fs');
+            const { owner, repo } = context.repo;
+            const tag = (process.env.TAG || '').trim();
+            if (!/^v\d+\.\d+\.\d+$/.test(tag)) { core.setFailed(`Not a version tag: ${tag}`); return; }
+            const version = tag.slice(1);
+            core.setOutput('tag', tag);
+
+            try {
+              await github.rest.repos.getReleaseByTag({ owner, repo, tag });
+              core.info(`Release ${tag} already exists; nothing to do.`);
+              core.setOutput('created', 'false');
+              return;
+            } catch (e) { if (e.status !== 404) throw e; }
+
+            const lines = fs.readFileSync('CHANGELOG.md', 'utf8').replace(/\r\n?/g, '\n').split('\n');
+            const esc = version.replace(/\./g, '\\.');
+            const start = lines.findIndex(l => new RegExp(`^##\\s*\\[${esc}\\]`).test(l));
+            if (start < 0) { core.setFailed(`CHANGELOG.md has no "## [${version}]" section.`); return; }
+            let end = lines.length;
+            for (let i = start + 1; i < lines.length; i++) {
+              if (/^---\s*$/.test(lines[i]) || /^##\s*\[/.test(lines[i])) { end = i; break; }
+            }
+            const body = lines.slice(start, end).join('\n').trim();
+
+            const rel = await github.rest.repos.createRelease({
+              owner, repo, tag_name: tag, target_commitish: context.sha,
+              name: `AppLauncher ${version}`, body,
+            });
+            core.info(`Published ${rel.data.html_url}`);
+            core.setOutput('created', 'true');
+
+  announce:
+    needs: release
+    if: needs.release.outputs.created == 'true'
+    uses: ./.github/workflows/notify-changelog.yml
+    with:
+      tag: ${{ needs.release.outputs.tag }}
+    secrets:
+      CHANGELOG_TOKEN: ${{ secrets.CHANGELOG_TOKEN }}
