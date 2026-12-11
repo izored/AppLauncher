@@ -8,7 +8,7 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const SIZES = [['1x1', 'Small'], ['2x1', 'Wide'], ['1x2', 'Tall'], ['2x2', 'Medium'], ['3x2', 'Large'], ['4x2', 'Banner']];
 const SIZE_IDS = SIZES.map(s => s[0]);
 const COLORS = ['#0a0a0a', '#ffffff', '#e5484d', '#f2994a', '#f2c94c', '#27ae60', '#2d9cdb', '#3b3bd6', '#9b51e0', '#eb5a9b', '#8d6e63', '#5b6b73'];
-const DEFAULT_LOOK = { theme: 'system', density: 'cozy', layout: 'boxed', radius: 10, gap: 12, hover: 'zoom', glass: 'frosted',
+const DEFAULT_LOOK = { theme: 'system', density: 'cozy', layout: 'boxed', radius: 10, gap: 12, iconSize: 45, hover: 'zoom', glass: 'frosted',
   billboard: 'random', bbHeight: 62, bbOpacity: 85, bbBlur: 0, showDesc: true, showDots: true, showGreeting: true, showChips: true };
 const CELL = { compact: 116, cozy: 136, roomy: 164 };
 
@@ -85,6 +85,7 @@ function applyLook() {
   root.style.setProperty('--radius', L.radius + 'px');
   root.style.setProperty('--radius-sm', Math.max(0, Math.round(L.radius * 0.6)) + 'px');
   root.style.setProperty('--gap', L.gap + 'px');
+  root.style.setProperty('--icon', L.iconSize + 'px');
   root.style.setProperty('--cell', (CELL[L.density] || 136) + 'px');
   root.style.setProperty('--bb-h', L.bbHeight + 'vh');
   root.style.setProperty('--bb-opacity', L.bbOpacity / 100);

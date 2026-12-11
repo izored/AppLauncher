@@ -8,6 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.2.3] - 2026-12-11
+
+### ✨ Added
+
+- 🎚️ **Icon size slider.** Settings, Look has a new Icon size slider (24 to 72 px, 45 px by default) that resizes the icon in every tile as you drag. The logo inside and the tag beside it follow along.
+- 🚀 **Releases from a tag.** Pushing a version tag now publishes the GitHub release from this changelog and announces it on the website changelog.
+
+---
+
 ## [0.2.2] - 2026-12-11
 
 ### 🎨 Changed

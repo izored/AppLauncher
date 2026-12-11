@@ -32,7 +32,7 @@ param([string]$Root = $PSScriptRoot)
 if ($env:PSModulePath -match '\\PowerShell\\7|\\Documents\\PowerShell\\') { $env:PSModulePath = (($env:PSModulePath -split ';') | Where-Object { $_ -and $_ -notmatch '\\PowerShell\\7|\\Documents\\PowerShell\\' }) -join ';' }
 
 $ErrorActionPreference = 'Stop'
-$Version = '0.2.2'
+$Version = '0.2.3'
 . (Join-Path $Root 'lib\paths.ps1')
 $Data       = Initialize-LauncherData $Root
 $cfgPath    = Join-Path $Data 'config.json'
@@ -347,7 +347,7 @@ function Remove-Icon([string]$id) { foreach ($e in $iconExts) { $p = Join-Path $
 $appearanceSpec = [ordered]@{
   theme = @('system', 'light', 'dark'); hover = @('zoom', 'fade', 'off'); glass = @('frosted', 'plain')
   billboard = @('random', 'hover', 'custom', 'off'); density = @('compact', 'cozy', 'roomy'); layout = @('boxed', 'full')
-  radius = @(0, 24); gap = @(4, 28); bbHeight = @(30, 90); bbOpacity = @(10, 100); bbBlur = @(0, 40)
+  radius = @(0, 24); gap = @(4, 28); iconSize = @(24, 72); bbHeight = @(30, 90); bbOpacity = @(10, 100); bbBlur = @(0, 40)
   showDesc = 'bool'; showDots = 'bool'; showGreeting = 'bool'; showChips = 'bool'
 }
 function ConvertTo-Appearance($in) {
