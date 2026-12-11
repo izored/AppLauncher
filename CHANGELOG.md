@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.2.2] - 2026-12-11
+
+### 🎨 Changed
+
+- 🔍 **Bigger tile icons.** The icon in the corner of every tile is 50% larger (45px instead of 30px, with the app logo inside growing to match), so apps are easier to spot at a glance. Tags move over to sit beside it.
+
+---
+
 ## [0.2.1] - 2026-12-08
 
 ### ✨ Added
